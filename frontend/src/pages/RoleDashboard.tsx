@@ -76,13 +76,22 @@ const DASHBOARDS: Record<UserRole, DashboardConfig> = {
                 title: "Môn học phụ trách",
                 description:
                     "Xem các môn học được phân công giảng dạy.",
-                icon: "school"
+                icon: "school",
+                page: "subjects"
             },
             {
                 title: "Quản lý tài liệu",
                 description:
-                    "Tải lên, chỉnh sửa và kiểm duyệt học liệu.",
-                icon: "fact_check"
+                    "Tải lên và xử lý PDF thành nguồn học liệu RAG.",
+                icon: "folder_open",
+                page: "documents"
+            },
+            {
+                title: "Kiểm duyệt",
+                description:
+                    "Duyệt tài liệu trước khi xử lý RAG.",
+                icon: "fact_check",
+                page: "review"
             },
             {
                 title: "Trợ lý Kdocument AI",

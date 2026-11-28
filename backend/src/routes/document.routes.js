@@ -1,40 +1,14 @@
+
+"use strict";
+
 const express = require("express");
 const multer = require("multer");
+const pool = require("../config/database");
 
-const router = express.Router();
-
-// ======================================================
-// KDOCUMENT | DOCUMENT ROUTES
-// Day20 - Core Audit
-//
-// Nhiệm vụ:
-// 1. Khai báo các API quản lý tài liệu.
-// 2. Xác thực tài khoản bằng JWT.
-// 3. Kiểm tra vai trò trước khi vào controller.
-// 4. Xử lý lỗi upload từ Multer.
-//
-// LƯU Ý BẢO MẬT:
-// role.middleware chỉ kiểm tra quyền theo VAI TRÒ.
-// Quyền sở hữu tài liệu / môn học phải được kiểm tra
-// thêm ở controller trước khi thực hiện thao tác.
-// ======================================================
-
-// ======================================================
-// [A] IMPORT MIDDLEWARE VÀ CONTROLLER
-// ======================================================
-
-// Xác thực người dùng.
 const verifyToken = require("../middleware/auth.middleware");
-
-// Kiểm tra vai trò: ADMIN, TEACHER, STUDENT.
 const authorizeRoles = require("../middleware/role.middleware");
-
-// Middleware lưu file PDF.
-// Cấu hình dung lượng, định dạng, đường dẫn nằm tại
-// backend/src/config/upload.js.
 const upload = require("../config/upload");
 
-// Các API quản lý tài liệu.
 const {
     getPendingDocuments,
     getPublicDocuments,
@@ -48,26 +22,35 @@ const {
     restoreDocument
 } = require("../controllers/document.controller");
 
-// API tìm kiếm tài liệu.
 const {
     searchDocuments
 } = require("../controllers/documentSearch.controller");
 
-// API xử lý PDF phục vụ RAG.
 const {
     processDocumentForRag
 } = require("../controllers/documentProcess.controller");
 
+const router = express.Router();
+
 // ======================================================
-// [B] MIDDLEWARE XỬ LÝ UPLOAD
+// KDOCUMENT DAY21 - DOCUMENT ROUTES
+//
+// GET /api/documents/managed
+// GET /api/documents/accessible
+//
+// Giữ nguyên các API upload, duyệt, tìm kiếm,
+// xử lý RAG, tải PDF, sửa và xóa tài liệu.
+//
+// QUAN TRỌNG:
+// Các route cố định phải đặt TRƯỚC GET /:id.
+// ======================================================
+
+// ======================================================
+// [01] XỬ LÝ UPLOAD PDF
 // ======================================================
 
 const handleDocumentUpload = (req, res, next) => {
-
-    // "file" phải trùng với tên field FormData
-    // mà frontend gửi lên.
     upload.single("file")(req, res, (error) => {
-
         if (!error) {
             return next();
         }
@@ -77,7 +60,6 @@ const handleDocumentUpload = (req, res, next) => {
             error.message
         );
 
-        // File vượt giới hạn dung lượng do upload.js quy định.
         if (
             error instanceof multer.MulterError &&
             error.code === "LIMIT_FILE_SIZE"
@@ -88,49 +70,28 @@ const handleDocumentUpload = (req, res, next) => {
             });
         }
 
-        // Frontend gửi nhiều file hoặc sai tên field.
         if (
             error instanceof multer.MulterError &&
             error.code === "LIMIT_UNEXPECTED_FILE"
         ) {
             return res.status(400).json({
                 success: false,
-                message: "Chỉ được tải lên một file PDF với trường file"
+                message: "Chỉ upload một file PDF với trường file"
             });
         }
 
-        // Các lỗi khác từ middleware upload.
         return res.status(400).json({
             success: false,
-            message: error.message || "Không thể tải tài liệu lên"
+            message: error.message || "Không thể upload file"
         });
     });
 };
 
 // ======================================================
-// [C] ROUTE CỐ ĐỊNH
-//
-// Những route như /public, /pending, /search
-// phải được đặt trước các route động /:id
-// để tránh nhầm đường dẫn trong quá trình mở rộng.
+// [02] CÁC ROUTE CỐ ĐỊNH
 // ======================================================
 
-// ------------------------------------------------------
-// [01] UPLOAD PDF
-// POST /api/documents/upload
-//
-// ADMIN:
-// - Chỉ upload tài liệu dùng chung.
-//
-// TEACHER:
-// - Chỉ upload cho môn học được phân công.
-//
-// STUDENT:
-// - Không có quyền upload.
-//
-// Controller tiếp tục kiểm tra subject_id.
-// ------------------------------------------------------
-
+// Upload PDF.
 router.post(
     "/upload",
     verifyToken,
@@ -139,25 +100,7 @@ router.post(
     uploadDocument
 );
 
-// ------------------------------------------------------
-// [02] DANH SÁCH TÀI LIỆU CÔNG KHAI
-// GET /api/documents/public
-//
-// QUY TẮC KDOCUMENT:
-// - Admin được xem tài liệu PUBLIC.
-// - Teacher được xem tài liệu PUBLIC.
-// - Student được xem tài liệu PUBLIC.
-//
-// Không giới hạn tài liệu theo môn học đối với
-// quyền xem tài liệu công khai.
-//
-// Controller chỉ trả về tài liệu:
-// visibility = PUBLIC
-// status = READY
-// review_status = APPROVED
-// deleted_at IS NULL
-// ------------------------------------------------------
-
+// Danh sách tài liệu công khai.
 router.get(
     "/public",
     verifyToken,
@@ -165,22 +108,7 @@ router.get(
     getPublicDocuments
 );
 
-// ------------------------------------------------------
-// [03] DANH SÁCH TÀI LIỆU CHỜ DUYỆT
-// GET /api/documents/pending
-//
-// ADMIN:
-// - Chỉ thấy tài liệu dùng chung chờ duyệt.
-//
-// TEACHER:
-// - Chỉ thấy tài liệu của các môn được phân công.
-//
-// STUDENT:
-// - Không được xem danh sách chờ duyệt.
-//
-// Controller thực hiện lọc dữ liệu theo quyền.
-// ------------------------------------------------------
-
+// Danh sách chờ duyệt.
 router.get(
     "/pending",
     verifyToken,
@@ -188,15 +116,321 @@ router.get(
     getPendingDocuments
 );
 
-// ------------------------------------------------------
-// [04] TÌM KIẾM TÀI LIỆU
-// GET /api/documents/search
+// ======================================================
+// [03] DANH SÁCH CHỜ XỬ LÝ RAG
 //
-// Cả ba vai trò đều được tìm kiếm.
-// documentSearch.controller phải tự lọc tài liệu
-// theo visibility, review_status, status và
-// quyền của người dùng.
-// ------------------------------------------------------
+// GET /api/documents/processable
+// ======================================================
+
+router.get(
+    "/processable",
+    verifyToken,
+    authorizeRoles("ADMIN", "TEACHER"),
+    async (req, res) => {
+        try {
+            const role = req.user?.role;
+            const userId = Number(req.user?.userId);
+
+            let rows;
+
+            if (role === "ADMIN") {
+                [rows] = await pool.query(
+                    `SELECT
+                        document_id,
+                        title,
+                        subject_id,
+                        visibility,
+                        status,
+                        review_status,
+                        created_at
+                     FROM documents
+                     WHERE subject_id IS NULL
+                       AND review_status = 'APPROVED'
+                       AND status = 'PENDING'
+                       AND deleted_at IS NULL
+                     ORDER BY created_at DESC,
+                              document_id DESC
+                     LIMIT 500`
+                );
+            } else if (
+                role === "TEACHER" &&
+                Number.isSafeInteger(userId) &&
+                userId > 0
+            ) {
+                [rows] = await pool.query(
+                    `SELECT
+                        d.document_id,
+                        d.title,
+                        d.subject_id,
+                        d.visibility,
+                        d.status,
+                        d.review_status,
+                        d.created_at
+                     FROM documents AS d
+                     WHERE d.review_status = 'APPROVED'
+                       AND d.status = 'PENDING'
+                       AND d.deleted_at IS NULL
+                       AND EXISTS (
+                           SELECT 1
+                           FROM subject_teachers AS st
+                           WHERE st.subject_id = d.subject_id
+                             AND st.teacher_id = ?
+                       )
+                     ORDER BY d.created_at DESC,
+                              d.document_id DESC
+                     LIMIT 500`,
+                    [userId]
+                );
+            } else {
+                return res.status(403).json({
+                    success: false,
+                    message: "Không có quyền xem danh sách"
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                data: rows
+            });
+        } catch (error) {
+            console.error(
+                "[DOCUMENTS PROCESSABLE]",
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                message: "Không thể tải tài liệu chờ RAG"
+            });
+        }
+    }
+);
+
+// ======================================================
+// [04] THƯ VIỆN TÀI LIỆU
+//
+// GET /api/documents/managed
+//
+// TEACHER:
+// Xem tài liệu thuộc môn được phân công.
+//
+// ADMIN:
+// Xem tài liệu dùng chung.
+//
+// Bao gồm:
+// - PENDING
+// - APPROVED
+// - REJECTED
+// - READY
+//
+// Không trả tài liệu đã xóa mềm.
+// ======================================================
+
+router.get(
+    "/managed",
+    verifyToken,
+    authorizeRoles("ADMIN", "TEACHER"),
+    async (req, res) => {
+        try {
+            const role = req.user?.role;
+            const userId = Number(req.user?.userId);
+
+            const columns = `
+                d.document_id,
+                d.subject_id,
+                s.subject_code,
+                s.subject_name,
+                d.title,
+                d.file_type,
+                d.file_size,
+                d.visibility,
+                d.status,
+                d.review_status,
+                d.created_at,
+                d.reviewed_at,
+                d.rejection_reason
+            `;
+
+            let rows;
+
+            if (role === "ADMIN") {
+                [rows] = await pool.query(
+                    `SELECT ${columns}
+                     FROM documents AS d
+                     LEFT JOIN subjects AS s
+                       ON s.subject_id = d.subject_id
+                     WHERE d.subject_id IS NULL
+                       AND d.deleted_at IS NULL
+                     ORDER BY d.created_at DESC,
+                              d.document_id DESC
+                     LIMIT 500`
+                );
+            } else if (
+                role === "TEACHER" &&
+                Number.isSafeInteger(userId) &&
+                userId > 0
+            ) {
+                [rows] = await pool.query(
+                    `SELECT ${columns}
+                     FROM documents AS d
+                     LEFT JOIN subjects AS s
+                       ON s.subject_id = d.subject_id
+                     WHERE d.deleted_at IS NULL
+                       AND EXISTS (
+                           SELECT 1
+                           FROM subject_teachers AS st
+                           WHERE st.subject_id = d.subject_id
+                             AND st.teacher_id = ?
+                       )
+                     ORDER BY d.created_at DESC,
+                              d.document_id DESC
+                     LIMIT 500`,
+                    [userId]
+                );
+            } else {
+                return res.status(403).json({
+                    success: false,
+                    message: "Không có quyền xem thư viện"
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                data: rows
+            });
+        } catch (error) {
+            console.error(
+                "[DOCUMENTS MANAGED]",
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                message: "Không thể tải thư viện tài liệu"
+            });
+        }
+    }
+);
+
+// ======================================================
+// [05] DAY21 - DANH SÁCH TÀI LIỆU HỎI ĐÁP AI
+//
+// GET /api/documents/accessible
+//
+// STUDENT:
+// Tất cả tài liệu PUBLIC.
+//
+// TEACHER:
+// Tài liệu PUBLIC trên toàn hệ thống +
+// tài liệu thuộc môn mình được phân công.
+//
+// ADMIN:
+// Tài liệu PUBLIC +
+// tài liệu dùng chung.
+//
+// Chỉ trả tài liệu READY + APPROVED.
+//
+// FIX:
+// Đặt trước GET /:id để Express không hiểu
+// "accessible" thành document_id.
+// ======================================================
+
+router.get(
+    "/accessible",
+    verifyToken,
+    authorizeRoles("STUDENT", "TEACHER", "ADMIN"),
+    async (req, res) => {
+        try {
+            const role = req.user?.role;
+            const userId = Number(req.user?.userId);
+
+            if (
+                !["STUDENT", "TEACHER", "ADMIN"].includes(role) ||
+                !Number.isSafeInteger(userId) ||
+                userId <= 0
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    message: "Không có quyền xem danh sách tài liệu"
+                });
+            }
+
+            const params = [];
+
+            let accessCondition =
+                "d.visibility = 'PUBLIC'";
+
+            // Giảng viên được hỏi thêm các tài liệu
+            // thuộc môn mà mình phụ trách.
+            if (role === "TEACHER") {
+                accessCondition += `
+                    OR EXISTS (
+                        SELECT 1
+                        FROM subject_teachers AS st
+                        WHERE st.subject_id = d.subject_id
+                          AND st.teacher_id = ?
+                    )
+                `;
+
+                params.push(userId);
+            }
+
+            // Admin được hỏi thêm tài liệu dùng chung.
+            if (role === "ADMIN") {
+                accessCondition += `
+                    OR d.subject_id IS NULL
+                `;
+            }
+
+            const [rows] = await pool.query(
+                `SELECT
+                    d.document_id,
+                    d.subject_id,
+                    s.subject_code,
+                    s.subject_name,
+                    d.title,
+                    d.visibility,
+                    d.file_type,
+                    d.file_size,
+                    d.created_at
+                 FROM documents AS d
+                 LEFT JOIN subjects AS s
+                    ON s.subject_id = d.subject_id
+                 WHERE d.deleted_at IS NULL
+                   AND d.status = 'READY'
+                   AND d.review_status = 'APPROVED'
+                   AND (${accessCondition})
+                 ORDER BY
+                    s.subject_name ASC,
+                    d.title ASC,
+                    d.document_id DESC`,
+                params
+            );
+
+            return res.status(200).json({
+                success: true,
+                message: "Lấy tài liệu theo quyền thành công",
+                data: rows
+            });
+        } catch (error) {
+            console.error(
+                "[DOCUMENTS ACCESSIBLE]",
+                error
+            );
+
+            return res.status(500).json({
+                success: false,
+                message: "Không thể tải danh sách tài liệu"
+            });
+        }
+    }
+);
+
+// ======================================================
+// [06] TÌM KIẾM TÀI LIỆU
+//
+// GET /api/documents/search
+// ======================================================
 
 router.get(
     "/search",
@@ -206,17 +440,12 @@ router.get(
 );
 
 // ======================================================
-// [D] ROUTE ĐỘNG THEO DOCUMENT ID
+// [07] CÁC ROUTE CÓ DOCUMENT ID
+//
+// Các route dạng /:id đặt sau route cố định.
 // ======================================================
 
-// ------------------------------------------------------
-// [05] PHÊ DUYỆT TÀI LIỆU
-// PATCH /api/documents/:id/approve
-//
-// Chỉ ADMIN / TEACHER.
-// Controller phải kiểm tra quyền quản lý cụ thể.
-// ------------------------------------------------------
-
+// Duyệt tài liệu.
 router.patch(
     "/:id/approve",
     verifyToken,
@@ -224,13 +453,7 @@ router.patch(
     approveDocument
 );
 
-// ------------------------------------------------------
-// [06] TỪ CHỐI TÀI LIỆU
-// PATCH /api/documents/:id/reject
-//
-// Chỉ ADMIN / TEACHER.
-// ------------------------------------------------------
-
+// Từ chối tài liệu.
 router.patch(
     "/:id/reject",
     verifyToken,
@@ -238,14 +461,7 @@ router.patch(
     rejectDocument
 );
 
-// ------------------------------------------------------
-// [07] KHÔI PHỤC TÀI LIỆU ĐÃ XÓA MỀM
-// PATCH /api/documents/:id/restore
-//
-// Chỉ ADMIN / TEACHER.
-// Sau khi khôi phục, tài liệu phải chờ duyệt lại.
-// ------------------------------------------------------
-
+// Khôi phục tài liệu đã xóa mềm.
 router.patch(
     "/:id/restore",
     verifyToken,
@@ -253,22 +469,7 @@ router.patch(
     restoreDocument
 );
 
-// ------------------------------------------------------
-// [08] XỬ LÝ PDF CHO RAG
-// POST /api/documents/:id/process
-//
-// Chỉ ADMIN / TEACHER.
-//
-// QUAN TRỌNG:
-// Controller phải kiểm tra:
-// - Tài liệu có tồn tại hay không.
-// - Tài liệu có bị xóa mềm không.
-// - Người dùng có quyền quản lý tài liệu không.
-// - Tài liệu đang ở trạng thái xử lý nào.
-//
-// Route này không tự bảo đảm các điều kiện trên.
-// ------------------------------------------------------
-
+// Xử lý RAG + Docling.
 router.post(
     "/:id/process",
     verifyToken,
@@ -276,54 +477,21 @@ router.post(
     processDocumentForRag
 );
 
-// ------------------------------------------------------
-// [09] DOWNLOAD PDF
-// GET /api/documents/:id/download
-//
-// Mọi người dùng đã đăng nhập đều có thể gọi API.
-//
-// Controller quyết định có được tải hay không:
-//
-// - Tài liệu PUBLIC + READY + APPROVED:
-//   Cho phép truy cập.
-//
-// - Tài liệu riêng tư / chưa duyệt:
-//   Chỉ người có quyền quản lý được truy cập.
-//
-// - Tài liệu đã xóa mềm:
-//   Không được tải.
-// ------------------------------------------------------
-
+// Tải file PDF.
 router.get(
     "/:id/download",
     verifyToken,
     downloadDocument
 );
 
-// ------------------------------------------------------
-// [10] XEM CHI TIẾT TÀI LIỆU
-// GET /api/documents/:id
-//
-// Controller kiểm tra quyền đọc trước khi trả dữ liệu.
-// ------------------------------------------------------
-
+// Xem chi tiết tài liệu.
 router.get(
     "/:id",
     verifyToken,
     getDocumentDetails
 );
 
-// ------------------------------------------------------
-// [11] CẬP NHẬT METADATA
-// PATCH /api/documents/:id
-//
-// Chỉ ADMIN / TEACHER.
-// Controller kiểm tra quyền sở hữu tài liệu.
-//
-// Việc thay đổi metadata đưa tài liệu về trạng thái
-// chờ kiểm duyệt lại.
-// ------------------------------------------------------
-
+// Cập nhật metadata tài liệu.
 router.patch(
     "/:id",
     verifyToken,
@@ -331,16 +499,7 @@ router.patch(
     updateDocument
 );
 
-// ------------------------------------------------------
-// [12] XÓA MỀM TÀI LIỆU
-// DELETE /api/documents/:id
-//
-// Chỉ ADMIN / TEACHER.
-//
-// Controller cập nhật deleted_at.
-// Không xóa vật lý file PDF hoặc embeddings.
-// ------------------------------------------------------
-
+// Xóa mềm tài liệu.
 router.delete(
     "/:id",
     verifyToken,
@@ -349,7 +508,7 @@ router.delete(
 );
 
 // ======================================================
-// [E] EXPORT ROUTER
+// EXPORT ROUTER
 // ======================================================
 
 module.exports = router;

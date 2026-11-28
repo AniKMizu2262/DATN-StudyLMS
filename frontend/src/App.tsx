@@ -10,6 +10,7 @@ import AppLayout, {
 
 import RoleDashboard from "./pages/RoleDashboard";
 import SubjectsPage from "./pages/SubjectsPage";
+import DocumentsPage from "./pages/DocumentsPage";
 import RagChat from "./components/RagChat";
 
 
@@ -209,8 +210,19 @@ function App() {
         session?.user.role === "STUDENT" ||
         session?.user.role === "TEACHER";
 
+    const canManageDocuments =
+        session?.user.role === "TEACHER" ||
+        session?.user.role === "ADMIN";
+
     const handleNavigate = (page: AppPage) => {
         if (page === "ai" && !canUseAi) {
+            return;
+        }
+
+        if (
+            (page === "documents" || page === "review") &&
+            !canManageDocuments
+        ) {
             return;
         }
 
@@ -225,7 +237,10 @@ function App() {
         const { user, token } = session;
 
         const currentPage: AppPage =
-            activePage === "ai" && !canUseAi
+            (activePage === "ai" && !canUseAi) ||
+            ((activePage === "documents" ||
+              activePage === "review") &&
+              !canManageDocuments)
                 ? "dashboard"
                 : activePage;
 
@@ -254,6 +269,14 @@ function App() {
     <SubjectsPage
         token={token}
         role={user.role}
+    />
+
+) : (currentPage === "documents" ||
+     currentPage === "review") && canManageDocuments ? (
+    <DocumentsPage
+        token={token}
+        role={user.role}
+        mode={currentPage === "review" ? "review" : "documents"}
     />
 
 ) : (

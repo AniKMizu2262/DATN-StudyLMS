@@ -1,20 +1,31 @@
 
-import {
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { apiRequest } from "../services/api";
-
 import "./SourcePreview.css";
 
 // ======================================================
-// KDOCUMENT - CITATION VIEWER + PDF VIEWER
-// XEM CHUNK GỐC VÀ MỞ PDF TẠI TRANG TRÍCH DẪN
+// KDOCUMENT | DAY20 - SOURCE PREVIEW
+//
+// Giao diện mới:
+// - Chỉ hiển thị một chế độ nội dung tài liệu.
+// - Ưu tiên Markdown được trích xuất bởi Docling.
+// - Không hiển thị tab Nguyên văn / Dễ đọc.
+// - Giữ nguyên chunk, trang và nguồn trích dẫn.
+// - Mở PDF gốc qua API có JWT.
+// - Hủy request và giải phóng Blob URL.
+//
+// Lưu ý:
+// Docling cung cấp văn bản được trình bày lại.
+// Khi readable_scope = "page", nội dung là toàn trang,
+// không phải chỉ riêng chunk được AI sử dụng.
 // ======================================================
 
-// [01] Thông tin trích dẫn từ RAG
+// ======================================================
+// [01] KIỂU DỮ LIỆU
+// ======================================================
+
 interface Citation {
   source_number: number;
   document_id: number;
@@ -22,67 +33,427 @@ interface Citation {
   page_number: number | null;
 }
 
-// [02] Nội dung chunk từ backend
 interface SourceData {
   document_id: number;
   chunk_id: number;
   page_number: number | null;
+
+  // Chunk gốc lưu trong MySQL.
   content: string;
+
+  // Markdown trích xuất từ Docling.
+  readable_markdown?: string | null;
+
+  // Phạm vi của Markdown.
+  readable_scope?: "page" | "chunk" | null;
 }
 
-// [03] Response API nguồn
 interface SourceResponse {
   success: boolean;
   message?: string;
   data?: SourceData;
 }
 
-// [04] Props component
 interface SourcePreviewProps {
   citation: Citation;
   token: string;
 }
 
 // ======================================================
-// COMPONENT
+// [02] DỮ LIỆU DỰ PHÒNG
+// ======================================================
+
+// Chỉ sử dụng khi tài liệu chưa có cache Docling.
+// Không tự thêm bullet hoặc thay đổi nội dung nguồn.
+
+function formatLegacyContent(content: string): string {
+  return content
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]{2,}/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// ======================================================
+// [03] RENDER MARKDOWN
+// ======================================================
+
+// Renderer tối giản cho nguồn Docling:
+// - Heading
+// - Paragraph
+// - Danh sách có thứ tự
+// - Danh sách không thứ tự
+// - Danh sách lồng nhau
+// - Bold
+// - Inline code
+// - Code block
+//
+// Không sử dụng dangerouslySetInnerHTML.
+
+interface MdListItem {
+  text: string;
+  indent: number;
+  ordered: boolean;
+  children: MdListItem[];
+}
+
+const listPattern = /^(\s*)([-*+]|\d+[.)])\s+(.+)$/;
+
+const headingPattern = /^(#{1,6})\s+(.+)$/;
+
+// ======================================================
+// [03.1] INLINE MARKDOWN
+// ======================================================
+
+function renderInline(text: string): ReactNode[] {
+  return text
+    .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+    .filter(Boolean)
+    .map((part, index) => {
+      if (
+        part.startsWith("**") &&
+        part.endsWith("**")
+      ) {
+        return (
+          <strong key={index}>
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+
+      if (
+        part.startsWith("`") &&
+        part.endsWith("`")
+      ) {
+        return (
+          <code key={index}>
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+
+      return part;
+    });
+}
+
+// ======================================================
+// [03.2] TẠO CÂY DANH SÁCH
+// ======================================================
+
+function buildListTree(
+  items: MdListItem[]
+): MdListItem[] {
+  const roots: MdListItem[] = [];
+
+  const stack: Array<{
+    indent: number;
+    children: MdListItem[];
+  }> = [
+    {
+      indent: -1,
+      children: roots,
+    },
+  ];
+
+  for (const item of items) {
+    while (
+      stack.length > 1 &&
+      stack[stack.length - 1].indent >= item.indent
+    ) {
+      stack.pop();
+    }
+
+    stack[stack.length - 1].children.push(item);
+
+    stack.push({
+      indent: item.indent,
+      children: item.children,
+    });
+  }
+
+  return roots;
+}
+
+// ======================================================
+// [03.3] HIỂN THỊ DANH SÁCH
+// ======================================================
+
+function renderList(
+  items: MdListItem[],
+  prefix: string
+): ReactNode[] {
+  const groups: Array<{
+    ordered: boolean;
+    items: MdListItem[];
+  }> = [];
+
+  for (const item of items) {
+    const last = groups[groups.length - 1];
+
+    if (
+      !last ||
+      last.ordered !== item.ordered
+    ) {
+      groups.push({
+        ordered: item.ordered,
+        items: [item],
+      });
+    } else {
+      last.items.push(item);
+    }
+  }
+
+  return groups.map((group, groupIndex) => {
+    const children = group.items.map(
+      (item, index) => (
+        <li key={`${prefix}-${groupIndex}-${index}`}>
+          {renderInline(item.text)}
+
+          {item.children.length > 0 &&
+            renderList(
+              item.children,
+              `${prefix}-${groupIndex}-${index}`
+            )}
+        </li>
+      )
+    );
+
+    const key = `${prefix}-${groupIndex}`;
+
+    if (group.ordered) {
+      return (
+        <ol
+          key={key}
+          className="kd-source-preview__md-list"
+        >
+          {children}
+        </ol>
+      );
+    }
+
+    return (
+      <ul
+        key={key}
+        className="kd-source-preview__md-list"
+      >
+        {children}
+      </ul>
+    );
+  });
+}
+
+// ======================================================
+// [03.4] MARKDOWN BLOCK
+// ======================================================
+
+function renderMarkdown(
+  markdown: string
+): ReactNode[] {
+  const lines = markdown
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+
+  const result: ReactNode[] = [];
+
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i].trimEnd();
+
+    // [A] Dòng trống
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    // [B] Code block
+    if (/^\s*```/.test(line)) {
+      const start = i++;
+      const codeLines: string[] = [];
+
+      while (
+        i < lines.length &&
+        !/^\s*```/.test(lines[i])
+      ) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+
+      if (i < lines.length) {
+        i++;
+      }
+
+      result.push(
+        <pre
+          key={`code-${start}`}
+          className="kd-source-preview__md-code"
+        >
+          <code>{codeLines.join("\n")}</code>
+        </pre>
+      );
+
+      continue;
+    }
+
+    // [C] Heading
+    const heading = line.match(headingPattern);
+
+    if (heading) {
+      const level = heading[1].length;
+
+      result.push(
+        <div
+          key={`heading-${i}`}
+          role="heading"
+          aria-level={level}
+          className={[
+            "kd-source-preview__md-heading",
+            `kd-source-preview__md-heading--${Math.min(
+              level,
+              3
+            )}`,
+          ].join(" ")}
+        >
+          {renderInline(heading[2])}
+        </div>
+      );
+
+      i++;
+      continue;
+    }
+
+    // [D] Danh sách
+    if (listPattern.test(line)) {
+      const start = i;
+      const items: MdListItem[] = [];
+
+      while (i < lines.length) {
+        const current = lines[i].trimEnd();
+
+        if (!current.trim()) {
+          if (
+            i + 1 < lines.length &&
+            listPattern.test(lines[i + 1])
+          ) {
+            i++;
+            continue;
+          }
+
+          break;
+        }
+
+        const match = current.match(listPattern);
+
+        if (!match) {
+          break;
+        }
+
+        items.push({
+          text: match[3],
+          indent: match[1]
+            .replace(/\t/g, "    ")
+            .length,
+          ordered: /^\d/.test(match[2]),
+          children: [],
+        });
+
+        i++;
+      }
+
+      result.push(
+        <div
+          key={`list-${start}`}
+          className="kd-source-preview__md-list-block"
+        >
+          {renderList(
+            buildListTree(items),
+            `list-${start}`
+          )}
+        </div>
+      );
+
+      continue;
+    }
+
+    // [E] Paragraph
+    const start = i;
+    const paragraphs = [line.trim()];
+
+    i++;
+
+    while (i < lines.length) {
+      const current = lines[i].trim();
+
+      if (
+        !current ||
+        headingPattern.test(current) ||
+        listPattern.test(lines[i]) ||
+        /^```/.test(current)
+      ) {
+        break;
+      }
+
+      paragraphs.push(current);
+      i++;
+    }
+
+    result.push(
+      <p
+        key={`paragraph-${start}`}
+        className="kd-source-preview__md-paragraph"
+      >
+        {renderInline(paragraphs.join(" "))}
+      </p>
+    );
+  }
+
+  return result;
+}
+
+// ======================================================
+// [04] SOURCE PREVIEW COMPONENT
 // ======================================================
 
 export default function SourcePreview({
   citation,
   token,
 }: SourcePreviewProps) {
-  // ----------------------------------------------------
-  // [05] STATE XEM NGUỒN
-  // ----------------------------------------------------
+  // ====================================================
+  // [04.1] STATE NGUỒN
+  // ====================================================
 
   const [isOpen, setIsOpen] = useState(false);
+
   const [isLoading, setIsLoading] = useState(false);
 
-  const [source, setSource] = useState<SourceData | null>(
-    null
-  );
+  const [source, setSource] =
+    useState<SourceData | null>(null);
 
   const [error, setError] = useState("");
 
-  // ----------------------------------------------------
-  // [06] STATE XEM PDF
-  // ----------------------------------------------------
+  // ====================================================
+  // [04.2] STATE PDF
+  // ====================================================
 
-  const [isPdfOpen, setIsPdfOpen] = useState(false);
-  const [isPdfLoading, setIsPdfLoading] = useState(false);
+  const [isPdfOpen, setIsPdfOpen] =
+    useState(false);
 
-  const [pdfUrl, setPdfUrl] = useState<string | null>(
-    null
-  );
+  const [isPdfLoading, setIsPdfLoading] =
+    useState(false);
+
+  const [pdfUrl, setPdfUrl] =
+    useState<string | null>(null);
 
   const [pdfError, setPdfError] = useState("");
 
-  // Quản lý request để có thể hủy khi đóng.
-  const pdfRequestRef = useRef<AbortController | null>(
-    null
-  );
+  const pdfRequestRef =
+    useRef<AbortController | null>(null);
 
-  // Trang PDF mà nguồn đang tham chiếu.
+  // ====================================================
+  // [05] TRANG PDF THAM CHIẾU
+  // ====================================================
+
   const pageCandidate =
     source?.page_number ?? citation.page_number;
 
@@ -93,19 +464,15 @@ export default function SourcePreview({
       ? pageCandidate
       : 1;
 
-  // ----------------------------------------------------
-  // [07] DỌN REQUEST KHI COMPONENT UNMOUNT
-  // ----------------------------------------------------
+  // ====================================================
+  // [06] GIẢI PHÓNG TÀI NGUYÊN
+  // ====================================================
 
   useEffect(() => {
     return () => {
       pdfRequestRef.current?.abort();
     };
   }, []);
-
-  // ----------------------------------------------------
-  // [08] GIẢI PHÓNG BLOB URL KHI ĐÓNG PDF
-  // ----------------------------------------------------
 
   useEffect(() => {
     return () => {
@@ -115,14 +482,14 @@ export default function SourcePreview({
     };
   }, [pdfUrl]);
 
-  // ----------------------------------------------------
-  // [09] MỞ / ĐÓNG NỘI DUNG CHUNK
-  // ----------------------------------------------------
+  // ====================================================
+  // [07] MỞ / ĐÓNG NGUỒN
+  // ====================================================
 
   const handleToggle = async () => {
     if (isLoading) return;
 
-    // Đóng nguồn và PDF nếu đang mở.
+    // Đóng nguồn
     if (isOpen) {
       pdfRequestRef.current?.abort();
       pdfRequestRef.current = null;
@@ -136,27 +503,39 @@ export default function SourcePreview({
       return;
     }
 
+    // Mở nguồn
     setIsOpen(true);
 
-    // Đã có dữ liệu thì không gọi lại API.
     if (source) return;
 
     setIsLoading(true);
     setError("");
 
     try {
-      const response = await apiRequest<SourceResponse>(
-        `/rag/sources/${citation.document_id}/${citation.chunk_id}`,
-        {
-          method: "GET",
-          token,
-        }
-      );
+      const response =
+        await apiRequest<SourceResponse>(
+          `/rag/sources/${citation.document_id}/${citation.chunk_id}`,
+          {
+            method: "GET",
+            token,
+          }
+        );
 
-      if (!response.success || !response.data) {
+      if (
+        !response.success ||
+        !response.data
+      ) {
         throw new Error(
           response.message ||
             "Không thể tải nội dung nguồn."
+        );
+      }
+
+      if (
+        typeof response.data.content !== "string"
+      ) {
+        throw new Error(
+          "Dữ liệu nguồn trả về không hợp lệ."
         );
       }
 
@@ -172,37 +551,32 @@ export default function SourcePreview({
     }
   };
 
-  // ----------------------------------------------------
-  // [10] MỞ / ĐÓNG PDF
-  // ----------------------------------------------------
+  // ====================================================
+  // [08] MỞ / ĐÓNG PDF GỐC
+  // ====================================================
 
   const handlePdfToggle = async () => {
     if (isPdfLoading) return;
 
-    // Đang mở PDF thì đóng và giải phóng Blob.
+    // Đóng PDF
     if (isPdfOpen) {
       setIsPdfOpen(false);
       setPdfUrl(null);
       setPdfError("");
-
       return;
     }
 
-    // Không mở PDF khi chưa lấy được nguồn.
     if (!source) return;
-
-    setIsPdfLoading(true);
-    setPdfError("");
 
     const controller = new AbortController();
 
     pdfRequestRef.current = controller;
 
-    try {
-      // ----------------------------------------------
-      // [11] LẤY PDF BẰNG JWT
-      // ----------------------------------------------
+    setIsPdfLoading(true);
+    setPdfError("");
 
+    try {
+      // API tải PDF được bảo vệ bằng JWT.
       const response = await fetch(
         `/api/documents/${citation.document_id}/download`,
         {
@@ -215,62 +589,54 @@ export default function SourcePreview({
         }
       );
 
-      // ----------------------------------------------
-      // [12] XỬ LÝ LỖI HTTP
-      // ----------------------------------------------
-
       if (!response.ok) {
-        let errorMessage =
+        let message =
           `Không thể mở PDF (HTTP ${response.status}).`;
 
         try {
-          const errorData = (await response.json()) as {
-            message?: string;
-            error?: string;
-          };
+          const body =
+            (await response.json()) as {
+              message?: string;
+              error?: string;
+            };
 
-          errorMessage =
-            errorData.message ||
-            errorData.error ||
-            errorMessage;
+          message =
+            body.message ||
+            body.error ||
+            message;
         } catch {
-          // Backend không trả JSON lỗi.
+          // Phản hồi lỗi có thể không phải JSON.
         }
 
-        throw new Error(errorMessage);
+        throw new Error(message);
       }
 
-      // ----------------------------------------------
-      // [13] ĐỌC FILE PDF
-      // ----------------------------------------------
+      // Kiểm tra dữ liệu tải về.
+      const blob = await response.blob();
 
-      const pdfBlob = await response.blob();
-
-      if (pdfBlob.size === 0) {
+      if (blob.size === 0) {
         throw new Error(
           "File PDF trả về không có nội dung."
         );
       }
 
-      // Ngăn hiển thị HTML hoặc JSON như PDF.
       if (
-        pdfBlob.type &&
-        !pdfBlob.type.includes("pdf") &&
-        pdfBlob.type !== "application/octet-stream"
+        blob.type &&
+        !blob.type.includes("pdf") &&
+        blob.type !== "application/octet-stream"
       ) {
         throw new Error(
           "Backend không trả về định dạng PDF."
         );
       }
 
-      // Request đã hủy thì không tạo Blob URL.
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
 
-      // ----------------------------------------------
-      // [14] TẠO BLOB URL ĐỂ HIỂN THỊ PDF
-      // ----------------------------------------------
-
-      const objectUrl = URL.createObjectURL(pdfBlob);
+      // Tạo Blob URL.
+      const objectUrl =
+        URL.createObjectURL(blob);
 
       if (controller.signal.aborted) {
         URL.revokeObjectURL(objectUrl);
@@ -280,8 +646,9 @@ export default function SourcePreview({
       setPdfUrl(objectUrl);
       setIsPdfOpen(true);
     } catch (err) {
-      // Request bị hủy khi đóng nguồn.
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        return;
+      }
 
       setPdfError(
         err instanceof Error
@@ -296,30 +663,46 @@ export default function SourcePreview({
     }
   };
 
-  // ----------------------------------------------------
-  // [15] URL PDF VỚI TRANG TRÍCH DẪN
-  // ----------------------------------------------------
+  // ====================================================
+  // [09] CHỌN NỘI DUNG HIỂN THỊ
+  // ====================================================
+
+  const hasMarkdown =
+    typeof source?.readable_markdown === "string" &&
+    source.readable_markdown.trim().length > 0;
+
+  // Ưu tiên Markdown Docling.
+  // Nếu chưa có thì hiển thị text dự phòng.
+  const displayedContent = source
+    ? hasMarkdown
+      ? source.readable_markdown ?? ""
+      : formatLegacyContent(source.content)
+    : "";
+
+  const isFullPage =
+    hasMarkdown &&
+    source?.readable_scope === "page";
 
   const pdfPageUrl = pdfUrl
     ? `${pdfUrl}#page=${targetPage}`
     : null;
 
   // ====================================================
-  // [16] GIAO DIỆN
+  // [10] GIAO DIỆN
   // ====================================================
 
   return (
     <div className="kd-source-preview">
-      {/* ============================================= */}
-      {/* NÚT MỞ / ĐÓNG NGUỒN */}
-      {/* ============================================= */}
+      {/* ============================================== */}
+      {/* [10.1] NÚT MỞ / ĐÓNG NGUỒN */}
+      {/* ============================================== */}
 
       <button
         type="button"
         className="kd-source-preview__trigger"
         onClick={() => void handleToggle()}
-        aria-expanded={isOpen}
         disabled={isLoading}
+        aria-expanded={isOpen}
       >
         <span className="kd-source-preview__label">
           [NGUỒN {citation.source_number}]
@@ -342,21 +725,17 @@ export default function SourcePreview({
         </span>
       </button>
 
-      {/* ============================================= */}
-      {/* NỘI DUNG NGUỒN */}
-      {/* ============================================= */}
+      {/* ============================================== */}
+      {/* [10.2] NỘI DUNG NGUỒN */}
+      {/* ============================================== */}
 
       {isOpen && (
         <div className="kd-source-preview__body">
-          {/* Trạng thái đang tải nguồn */}
-
           {isLoading && (
             <p className="kd-source-preview__loading">
-              Đang lấy nội dung gốc từ tài liệu...
+              Đang tải nội dung tài liệu...
             </p>
           )}
-
-          {/* Lỗi tải nguồn */}
 
           {error && (
             <p
@@ -367,49 +746,83 @@ export default function SourcePreview({
             </p>
           )}
 
-          {/* ======================================= */}
-          {/* NỘI DUNG CHUNK GỐC */}
-          {/* ======================================= */}
-
           {source && (
             <>
-              <div className="kd-source-preview__heading">
-                <span>
-                  Đoạn văn bản gốc
-                </span>
+              {/* ====================================== */}
+              {/* [10.3] HEADER */}
+              {/* ====================================== */}
 
-                <span>
+              <div className="kd-source-preview__heading">
+                <div className="kd-source-preview__heading-info">
+                  <span className="kd-source-preview__heading-title">
+                    Nội dung tài liệu tham khảo
+                  </span>
+
+                  <span className="kd-source-preview__heading-subtitle">
+                    Trang {targetPage}
+                  </span>
+                </div>
+
+                <span className="kd-source-preview__chunk-badge">
                   Chunk #{source.chunk_id}
                 </span>
               </div>
 
-              
-{/* Giữ xuống dòng, khoảng cách và cấu trúc văn bản gốc */}
-<div
-  className="kd-source-preview__content"
-  style={{
-    whiteSpace: "pre-wrap",
-    overflowWrap: "anywhere",
-    tabSize: 4,
-  }}
->
-  {source.content}
-</div>
+              {/* ====================================== */}
+              {/* [10.4] THÔNG TIN HIỂN THỊ */}
+              {/* ====================================== */}
+
+              <div className="kd-source-preview__view-switch">
+                <span className="kd-source-preview__view-hint">
+                  {hasMarkdown
+                    ? isFullPage
+                      ? "Nội dung trích xuất · Toàn trang"
+                      : "Nội dung trích xuất"
+                    : "Nội dung văn bản dự phòng"}
+                </span>
+              </div>
+
+              {/* ====================================== */}
+              {/* [10.5] HIỂN THỊ NỘI DUNG */}
+              {/* ====================================== */}
+
+              <div className="kd-source-preview__content kd-source-preview__content--readable">
+                {!displayedContent ? (
+                  <span className="kd-source-preview__empty">
+                    Tài liệu chưa có nội dung văn bản.
+                  </span>
+                ) : hasMarkdown ? (
+                  <div className="kd-source-preview__markdown">
+                    {renderMarkdown(displayedContent)}
+                  </div>
+                ) : (
+                  displayedContent
+                )}
+              </div>
+
+              {/* ====================================== */}
+              {/* [10.6] GHI CHÚ NGUỒN */}
+              {/* ====================================== */}
 
               <p className="kd-source-preview__note">
-                Nội dung trích xuất từ PDF để đối
-                chiếu với câu trả lời AI.
+                {hasMarkdown
+                  ? isFullPage
+                    ? "Nội dung được trích xuất từ toàn trang PDF chứa nguồn tham khảo. Chunk trích dẫn có thể chỉ chiếm một phần của trang."
+                    : "Nội dung đã được trích xuất và trình bày lại để dễ theo dõi."
+                  : "Tài liệu chưa có dữ liệu Docling. Đang hiển thị văn bản dự phòng từ hệ thống."}
               </p>
 
-              {/* =================================== */}
-              {/* THANH CÔNG CỤ PDF */}
-              {/* =================================== */}
+              {/* ====================================== */}
+              {/* [10.7] THANH CÔNG CỤ PDF */}
+              {/* ====================================== */}
 
               <div className="kd-source-preview__toolbar">
                 <button
                   type="button"
                   className="kd-source-preview__pdf-button"
-                  onClick={() => void handlePdfToggle()}
+                  onClick={() =>
+                    void handlePdfToggle()
+                  }
                   disabled={isPdfLoading}
                   aria-expanded={isPdfOpen}
                 >
@@ -417,10 +830,9 @@ export default function SourcePreview({
                     ? "Đang tải PDF..."
                     : isPdfOpen
                       ? "Đóng PDF ▲"
-                      : `Mở PDF tại trang ${targetPage} ↗`}
+                      : `Mở PDF gốc tại trang ${targetPage} ↗`}
                 </button>
 
-                {/* Mở Blob PDF ở tab riêng */}
                 {isPdfOpen && pdfPageUrl && (
                   <a
                     className="kd-source-preview__pdf-link"
@@ -433,9 +845,9 @@ export default function SourcePreview({
                 )}
               </div>
 
-              {/* =================================== */}
-              {/* LỖI PDF */}
-              {/* =================================== */}
+              {/* ====================================== */}
+              {/* [10.8] THÔNG BÁO LỖI PDF */}
+              {/* ====================================== */}
 
               {pdfError && (
                 <p
@@ -446,15 +858,16 @@ export default function SourcePreview({
                 </p>
               )}
 
-              {/* =================================== */}
-              {/* KHUNG XEM PDF */}
-              {/* =================================== */}
+              {/* ====================================== */}
+              {/* [10.9] KHUNG XEM PDF */}
+              {/* ====================================== */}
 
               {isPdfOpen && pdfPageUrl && (
                 <div className="kd-source-preview__pdf-section">
                   <div className="kd-source-preview__pdf-header">
                     <span>
-                      PDF · Tài liệu {citation.document_id}
+                      PDF gốc · Tài liệu{" "}
+                      {citation.document_id}
                     </span>
 
                     <span>
@@ -471,10 +884,9 @@ export default function SourcePreview({
                   />
 
                   <p className="kd-source-preview__pdf-note">
-                    Đang hiển thị file PDF gốc.
-                    Khả năng chuyển tới đúng trang
-                    phụ thuộc trình xem PDF của
-                    trình duyệt.
+                    Đây là file PDF gốc. Khả năng
+                    chuyển đến đúng trang phụ thuộc
+                    trình xem PDF của trình duyệt.
                   </p>
                 </div>
               )}

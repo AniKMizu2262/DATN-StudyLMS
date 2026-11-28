@@ -1,35 +1,57 @@
 
 /* ======================================================
-   KDOCUMENT - CITATION VIEWER + PDF VIEWER
+   KDOCUMENT | DAY20 - SOURCE PREVIEW
+   Citation Viewer + Docling Markdown + PDF Viewer
+
+   Mục tiêu:
+   - Giữ nguyên giao diện tím Kdocument.
+   - Hiển thị Markdown dễ đọc.
+   - Căn chỉnh heading, paragraph và bullet.
+   - Giữ chế độ Nguyên văn.
+   - Responsive trên desktop và mobile.
    ====================================================== */
 
-/* [01] KHUNG NGUỒN */
+
+/* ======================================================
+   [01] KHUNG NGUỒN
+   ====================================================== */
 
 .kd-source-preview {
   width: 100%;
   min-width: 0;
   overflow: hidden;
+
   border: 1px solid #e4e1fb;
   border-radius: 10px;
+
   background: #ffffff;
 }
 
-/* [02] NÚT MỞ NGUỒN */
+
+/* ======================================================
+   [02] NÚT MỞ / ĐÓNG NGUỒN
+   ====================================================== */
 
 .kd-source-preview__trigger {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+
   width: 100%;
   padding: 11px 13px;
+
   border: 0;
+
   background: #f0efff;
   color: #182642;
+
   font: inherit;
   font-size: 12px;
   text-align: left;
+
   cursor: pointer;
+
   transition: background 0.2s ease;
 }
 
@@ -37,17 +59,20 @@
   background: #e8e5ff;
 }
 
-.kd-source-preview__trigger:focus-visible {
-  outline: 2px solid #7568e8;
-  outline-offset: -2px;
-}
-
 .kd-source-preview__trigger:disabled {
   cursor: wait;
   opacity: 0.75;
 }
 
-/* [03] NHÃN NGUỒN */
+.kd-source-preview__trigger:focus-visible {
+  outline: 2px solid #7568e8;
+  outline-offset: -2px;
+}
+
+
+/* ======================================================
+   [03] THÔNG TIN NGUỒN
+   ====================================================== */
 
 .kd-source-preview__label {
   color: #6252d0;
@@ -60,92 +85,512 @@
 
 .kd-source-preview__action {
   margin-left: auto;
+
   color: #6758de;
+
   font-size: 11px;
   font-weight: 700;
 }
 
-/* [04] NỘI DUNG NGUỒN */
+
+/* ======================================================
+   [04] PHẦN NỘI DUNG NGUỒN
+   ====================================================== */
 
 .kd-source-preview__body {
   padding: 16px;
+
   border-top: 1px solid #e8e5ff;
+
   background: #ffffff;
 }
 
+
+/* ======================================================
+   [05] HEADER CHUNK
+   ====================================================== */
+
 .kd-source-preview__heading {
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-  color: #6758de;
-  font-size: 12px;
+
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.kd-source-preview__heading-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kd-source-preview__heading-title {
+  color: #273454;
+
+  font-size: 13px;
   font-weight: 800;
 }
 
-.kd-source-preview__content {
-  margin: 0;
-  padding: 15px;
-  border-left: 3px solid #7568e8;
-  border-radius: 0 9px 9px 0;
-  background: #f8f7ff;
-  color: #253353;
-  font-size: 13px;
-  line-height: 1.85;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.kd-source-preview__heading-subtitle {
+  color: #8390a7;
+  font-size: 11px;
 }
 
-.kd-source-preview__note,
-.kd-source-preview__loading {
-  margin: 12px 0 0;
+.kd-source-preview__chunk-badge {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 5px 9px;
+
+  border: 1px solid #e4e1fb;
+  border-radius: 7px;
+
+  background: #f5f3ff;
+  color: #6758de;
+
+  font-size: 11px;
+  font-weight: 800;
+
+  white-space: nowrap;
+}
+
+
+/* ======================================================
+   [06] CHỌN CHẾ ĐỘ DỄ ĐỌC / NGUYÊN VĂN
+   ====================================================== */
+
+.kd-source-preview__view-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.kd-source-preview__view-buttons {
+  display: inline-flex;
+  align-items: center;
+
+  padding: 3px;
+
+  border: 1px solid #e6e3fa;
+  border-radius: 9px;
+
+  background: #f6f5fd;
+}
+
+.kd-source-preview__view-button {
+  min-height: 30px;
+  padding: 6px 12px;
+
+  border: 0;
+  border-radius: 7px;
+
+  background: transparent;
+  color: #6c7790;
+
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.kd-source-preview__view-button:hover {
+  color: #6252d0;
+}
+
+.kd-source-preview__view-button[aria-pressed="true"] {
+  background: #7568e8;
+  color: #ffffff;
+
+  box-shadow: 0 2px 6px rgba(82, 67, 185, 0.12);
+}
+
+.kd-source-preview__view-button:focus-visible {
+  outline: 2px solid #6252d0;
+  outline-offset: 2px;
+}
+
+.kd-source-preview__view-hint {
   color: #8b96aa;
   font-size: 11px;
 }
 
-/* [05] THÔNG BÁO LỖI */
+
+/* ======================================================
+   [07] KHUNG VĂN BẢN CHUNG
+   ====================================================== */
+
+.kd-source-preview__content {
+  box-sizing: border-box;
+
+  width: 100%;
+  min-width: 0;
+
+  margin: 0;
+  padding: 16px 18px;
+
+  border-left: 3px solid #7568e8;
+  border-radius: 0 9px 9px 0;
+
+  background: #f8f7ff;
+  color: #253353;
+
+  font-size: 13px;
+  line-height: 1.7;
+
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+
+
+/* ======================================================
+   [08] CHẾ ĐỘ DỄ ĐỌC
+   ====================================================== */
+
+/* Dự phòng cho tài liệu chưa được xử lý bằng Docling. */
+
+.kd-source-preview__content--readable {
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+
+
+/* ======================================================
+   [09] CHẾ ĐỘ NGUYÊN VĂN
+   ====================================================== */
+
+.kd-source-preview__content--original {
+  white-space: pre-wrap;
+
+  font-size: 12.5px;
+  line-height: 1.75;
+
+  background: #faf9ff;
+}
+
+
+/* ======================================================
+   [10] HIỂN THỊ MARKDOWN TỪ DOCLING
+   ====================================================== */
+
+.kd-source-preview__markdown {
+  box-sizing: border-box;
+
+  width: 100%;
+  min-width: 0;
+
+  margin: 0;
+  padding: 0;
+
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  color: #253353;
+
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+
+/* ======================================================
+   [11] MARKDOWN HEADING
+   ====================================================== */
+
+.kd-source-preview__md-heading {
+  display: block;
+
+  margin: 16px 0 10px;
+
+  color: #273454;
+
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.kd-source-preview__md-heading:first-child {
+  margin-top: 0;
+}
+
+.kd-source-preview__md-heading--1 {
+  font-size: 18px;
+}
+
+.kd-source-preview__md-heading--2 {
+  font-size: 16px;
+}
+
+.kd-source-preview__md-heading--3 {
+  font-size: 14px;
+}
+
+
+/* ======================================================
+   [12] MARKDOWN PARAGRAPH
+   ====================================================== */
+
+.kd-source-preview__md-paragraph {
+  margin: 0 0 12px;
+
+  font-size: inherit;
+  line-height: 1.7;
+
+  white-space: normal;
+}
+
+.kd-source-preview__md-paragraph:last-child {
+  margin-bottom: 0;
+}
+
+
+/* ======================================================
+   [13] MARKDOWN LIST
+   ====================================================== */
+
+.kd-source-preview__md-list-block {
+  margin: 8px 0 14px;
+  padding: 0;
+}
+
+/* Thiết lập chung cho UL và OL */
+
+.kd-source-preview__markdown .kd-source-preview__md-list {
+  display: block;
+
+  margin: 6px 0 10px;
+  padding-left: 24px;
+
+  list-style-position: outside;
+}
+
+/* Danh sách không thứ tự */
+
+.kd-source-preview__markdown ul.kd-source-preview__md-list {
+  list-style-type: disc;
+}
+
+/* Danh sách có thứ tự */
+
+.kd-source-preview__markdown ol.kd-source-preview__md-list {
+  list-style-type: decimal;
+}
+
+/* Từng mục trong danh sách */
+
+.kd-source-preview__markdown .kd-source-preview__md-list > li {
+  display: list-item;
+
+  margin: 0 0 6px;
+  padding-left: 3px;
+
+  font-size: inherit;
+  line-height: 1.65;
+
+  white-space: normal;
+}
+
+/* Dấu bullet */
+
+.kd-source-preview__markdown .kd-source-preview__md-list li::marker {
+  color: #7568e8;
+}
+
+/* Không tạo khoảng cách dư sau mục cuối */
+
+.kd-source-preview__markdown .kd-source-preview__md-list > li:last-child {
+  margin-bottom: 0;
+}
+
+
+/* ======================================================
+   [14] DANH SÁCH LỒNG NHAU
+   ====================================================== */
+
+.kd-source-preview__markdown
+  .kd-source-preview__md-list
+  .kd-source-preview__md-list {
+  margin: 6px 0 8px;
+  padding-left: 22px;
+}
+
+/* Danh sách con cấp 2 */
+
+.kd-source-preview__markdown
+  ul.kd-source-preview__md-list
+  ul.kd-source-preview__md-list {
+  list-style-type: circle;
+}
+
+/* Danh sách con cấp 3 */
+
+.kd-source-preview__markdown
+  ul.kd-source-preview__md-list
+  ul.kd-source-preview__md-list
+  ul.kd-source-preview__md-list {
+  list-style-type: square;
+}
+
+/* Căn khoảng cách giữa các mục lồng nhau */
+
+.kd-source-preview__markdown
+  .kd-source-preview__md-list
+  .kd-source-preview__md-list > li {
+  margin-bottom: 5px;
+}
+
+
+/* ======================================================
+   [15] MARKDOWN BOLD
+   ====================================================== */
+
+.kd-source-preview__markdown strong {
+  color: #273454;
+  font-weight: 700;
+}
+
+
+/* ======================================================
+   [16] MARKDOWN INLINE CODE
+   ====================================================== */
+
+.kd-source-preview__markdown code {
+  padding: 2px 5px;
+
+  border-radius: 4px;
+
+  background: #eceafe;
+  color: #5c4ac8;
+
+  font-size: 0.94em;
+}
+
+
+/* ======================================================
+   [17] MARKDOWN CODE BLOCK
+   ====================================================== */
+
+.kd-source-preview__md-code {
+  box-sizing: border-box;
+
+  width: 100%;
+  max-width: 100%;
+
+  margin: 10px 0 14px;
+  padding: 12px 14px;
+
+  overflow-x: auto;
+
+  border: 1px solid #e6e3fa;
+  border-radius: 8px;
+
+  background: #f1f0fa;
+
+  font-size: 12px;
+  line-height: 1.6;
+
+  white-space: pre;
+}
+
+.kd-source-preview__md-code code {
+  padding: 0;
+
+  background: transparent;
+  color: #273454;
+
+  font-size: inherit;
+}
+
+
+/* ======================================================
+   [18] THÔNG BÁO NGUỒN
+   ====================================================== */
+
+.kd-source-preview__note,
+.kd-source-preview__loading {
+  margin: 11px 0 0;
+
+  color: #8b96aa;
+
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.kd-source-preview__empty {
+  color: #8b96aa;
+
+  font-size: 12px;
+  font-style: italic;
+}
+
+
+/* ======================================================
+   [19] THÔNG BÁO LỖI
+   ====================================================== */
 
 .kd-source-preview__error {
   margin: 12px 0;
   padding: 10px 12px;
+
   border: 1px solid #f1cccc;
   border-radius: 8px;
+
   background: #fff7f7;
   color: #b73636;
+
   font-size: 12px;
   line-height: 1.6;
 }
 
-/* ======================================================
-   PDF VIEWER
-   ====================================================== */
 
-/* [06] THANH CÔNG CỤ */
+/* ======================================================
+   [20] THANH CÔNG CỤ PDF
+   ====================================================== */
 
 .kd-source-preview__toolbar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+
   gap: 12px;
-  margin-top: 15px;
+  margin-top: 16px;
 }
+
+
+/* ======================================================
+   [21] NÚT MỞ PDF
+   ====================================================== */
 
 .kd-source-preview__pdf-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+
   gap: 6px;
+
   min-height: 36px;
   padding: 8px 14px;
+
   border: 1px solid #7568e8;
   border-radius: 8px;
+
   background: #7568e8;
   color: #ffffff;
+
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+
   cursor: pointer;
+
   transition:
     background 0.2s ease,
     border-color 0.2s ease;
@@ -156,22 +601,27 @@
   background: #6252d0;
 }
 
-.kd-source-preview__pdf-button:focus-visible {
-  outline: 2px solid #182642;
-  outline-offset: 2px;
-}
-
 .kd-source-preview__pdf-button:disabled {
   cursor: wait;
   opacity: 0.7;
 }
 
-/* [07] LIÊN KẾT TAB MỚI */
+.kd-source-preview__pdf-button:focus-visible {
+  outline: 2px solid #182642;
+  outline-offset: 2px;
+}
+
+
+/* ======================================================
+   [22] MỞ PDF TRONG TAB MỚI
+   ====================================================== */
 
 .kd-source-preview__pdf-link {
   color: #6758de;
+
   font-size: 12px;
   font-weight: 700;
+
   text-decoration: none;
 }
 
@@ -184,69 +634,160 @@
   outline-offset: 3px;
 }
 
-/* [08] KHUNG PDF */
+
+/* ======================================================
+   [23] KHUNG XEM PDF
+   ====================================================== */
 
 .kd-source-preview__pdf-section {
   width: 100%;
   min-width: 0;
+
   margin-top: 16px;
   overflow: hidden;
+
   border: 1px solid #e4e1fb;
   border-radius: 10px;
+
   background: #ffffff;
 }
 
-/* [09] HEADER PDF */
+
+/* ======================================================
+   [24] HEADER PDF
+   ====================================================== */
 
 .kd-source-preview__pdf-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+
   gap: 8px;
   padding: 12px 14px;
+
   border-bottom: 1px solid #e4e1fb;
+
   background: #f0efff;
   color: #6252d0;
+
   font-size: 12px;
   font-weight: 800;
 }
 
-/* [10] IFRAME PDF */
+
+/* ======================================================
+   [25] IFRAME PDF
+   ====================================================== */
 
 .kd-source-preview__pdf-frame {
   display: block;
+
   width: 100%;
   height: 560px;
+
   border: 0;
+
   background: #f5f6fb;
 }
 
-/* [11] GHI CHÚ PDF */
+
+/* ======================================================
+   [26] GHI CHÚ PDF
+   ====================================================== */
 
 .kd-source-preview__pdf-note {
   margin: 0;
   padding: 11px 14px;
+
   border-top: 1px solid #edf0f7;
+
   background: #ffffff;
   color: #8b96aa;
+
   font-size: 11px;
   line-height: 1.6;
 }
 
+
 /* ======================================================
-   RESPONSIVE
+   [27] RESPONSIVE MOBILE
    ====================================================== */
 
 @media (max-width: 640px) {
+
+  /* Khung nguồn */
+
   .kd-source-preview__body {
     padding: 12px;
   }
 
+  /* Header */
+
+  .kd-source-preview__heading {
+    gap: 8px;
+  }
+
+  /* Nội dung */
+
   .kd-source-preview__content {
-    padding: 12px;
+    padding: 13px 12px;
+
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .kd-source-preview__content--original {
     font-size: 12px;
   }
+
+  /* Markdown */
+
+  .kd-source-preview__markdown {
+    font-size: 12px;
+  }
+
+  .kd-source-preview__md-heading--1 {
+    font-size: 16px;
+  }
+
+  .kd-source-preview__md-heading--2 {
+    font-size: 14px;
+  }
+
+  .kd-source-preview__md-heading--3 {
+    font-size: 13px;
+  }
+
+  /* Danh sách */
+
+  .kd-source-preview__markdown .kd-source-preview__md-list {
+    padding-left: 20px;
+  }
+
+  .kd-source-preview__markdown .kd-source-preview__md-list > li {
+    margin-bottom: 6px;
+    line-height: 1.6;
+  }
+
+  .kd-source-preview__markdown
+    .kd-source-preview__md-list
+    .kd-source-preview__md-list {
+    padding-left: 18px;
+  }
+
+  /* Chuyển chế độ */
+
+  .kd-source-preview__view-switch {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .kd-source-preview__view-hint {
+    font-size: 10px;
+  }
+
+  /* Công cụ PDF */
 
   .kd-source-preview__toolbar {
     align-items: stretch;
@@ -256,6 +797,8 @@
   .kd-source-preview__pdf-button {
     width: 100%;
   }
+
+  /* PDF viewer */
 
   .kd-source-preview__pdf-frame {
     height: 420px;

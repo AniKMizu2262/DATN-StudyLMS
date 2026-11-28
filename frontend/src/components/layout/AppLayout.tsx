@@ -21,7 +21,9 @@ import "./AppLayout.css";
 export type AppPage =
   | "dashboard"
   | "ai"
-  | "subjects";
+  | "subjects"
+  | "documents"
+  | "review";
 
 // [01.2] Các vai trò trong hệ thống.
 type UserRole = "STUDENT" | "TEACHER" | "ADMIN";
@@ -120,10 +122,12 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
     {
       label: "Quản lý tài liệu",
       icon: "folder_open",
+      page: "documents",
     },
     {
       label: "Kiểm duyệt",
       icon: "fact_check",
+      page: "review",
     },
     {
       label: "Trợ lý AI",
@@ -162,6 +166,7 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
     {
       label: "Tài liệu dùng chung",
       icon: "folder_shared",
+      page: "documents",
     },
     {
       label: "Thống kê",
@@ -203,6 +208,14 @@ const getPageTitle = (
       return role === "TEACHER"
         ? "Môn học phụ trách"
         : "Danh sách môn học";
+
+    case "documents":
+      return role === "ADMIN"
+        ? "Tài liệu dùng chung"
+        : "Quản lý tài liệu";
+
+    case "review":
+      return "Kiểm duyệt học liệu";
 
     default:
       return "Kdocument LMS";
