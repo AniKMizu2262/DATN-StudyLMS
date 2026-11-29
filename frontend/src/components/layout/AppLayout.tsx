@@ -3,32 +3,20 @@ import { useState, type ReactNode } from "react";
 import "./AppLayout.css";
 
 // ======================================================
-// KDOCUMENT - DAY 18
+// KDOCUMENT - DAY22
 // KHUNG GIAO DIỆN CHUNG CHO 3 VAI TRÒ
-//
-// Chức năng:
-// - Hiển thị menu theo quyền người dùng
-// - Điều hướng Dashboard / AI / Môn học
-// - Quản lý sidebar trên thiết bị di động
-// - Hiển thị thông tin tài khoản và đăng xuất
 // ======================================================
 
-// ======================================================
-// [01] ĐỊNH NGHĨA KIỂU DỮ LIỆU
-// ======================================================
-
-// [01.1] Những trang đã hỗ trợ điều hướng.
 export type AppPage =
   | "dashboard"
   | "ai"
   | "subjects"
   | "documents"
+  | "course-materials"
   | "review";
 
-// [01.2] Các vai trò trong hệ thống.
 type UserRole = "STUDENT" | "TEACHER" | "ADMIN";
 
-// [01.3] Thông tin người dùng đang đăng nhập.
 interface LayoutUser {
   user_id: number;
   full_name: string;
@@ -36,7 +24,6 @@ interface LayoutUser {
   role: string;
 }
 
-// [01.4] Thuộc tính của component AppLayout.
 interface AppLayoutProps {
   user: LayoutUser;
   activePage: AppPage;
@@ -45,7 +32,6 @@ interface AppLayoutProps {
   children: ReactNode;
 }
 
-// [01.5] Cấu trúc của một mục menu.
 interface MenuItem {
   label: string;
   icon: string;
@@ -53,7 +39,7 @@ interface MenuItem {
 }
 
 // ======================================================
-// [02] TÊN HIỂN THỊ THEO VAI TRÒ
+// TÊN HIỂN THỊ THEO VAI TRÒ
 // ======================================================
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -63,17 +49,10 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 // ======================================================
-// [03] CẤU HÌNH MENU THEO TỪNG VAI TRÒ
-//
-// Những mục có page sẽ điều hướng được.
-// Những mục chưa có page hiển thị "Sắp có".
+// MENU SIDEBAR
 // ======================================================
 
 const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
-  // ----------------------------------------------------
-  // [03.1] MENU SINH VIÊN
-  // ----------------------------------------------------
-
   STUDENT: [
     {
       label: "Tổng quan",
@@ -104,10 +83,6 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
     },
   ],
 
-  // ----------------------------------------------------
-  // [03.2] MENU GIẢNG VIÊN
-  // ----------------------------------------------------
-
   TEACHER: [
     {
       label: "Tổng quan",
@@ -119,16 +94,21 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       icon: "school",
       page: "subjects",
     },
+
+    // DAY22: UPLOAD + DUYỆT + RAG + LỊCH SỬ
     {
       label: "Quản lý tài liệu",
       icon: "folder_open",
       page: "documents",
     },
+
+    // DAY22: CHỈNH SỬA THEO MÔN
     {
-      label: "Kiểm duyệt",
-      icon: "fact_check",
-      page: "review",
+      label: "Học liệu theo môn",
+      icon: "library_books",
+      page: "course-materials",
     },
+
     {
       label: "Trợ lý AI",
       icon: "auto_awesome",
@@ -139,10 +119,6 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       icon: "settings",
     },
   ],
-
-  // ----------------------------------------------------
-  // [03.3] MENU QUẢN TRỊ VIÊN
-  // ----------------------------------------------------
 
   ADMIN: [
     {
@@ -180,11 +156,12 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
 };
 
 // ======================================================
-// [04] HÀM HỖ TRỢ
+// HELPERS
 // ======================================================
 
-// [04.1] Kiểm tra vai trò người dùng hợp lệ.
-const isUserRole = (value: string): value is UserRole => {
+const isUserRole = (
+  value: string
+): value is UserRole => {
   return (
     value === "STUDENT" ||
     value === "TEACHER" ||
@@ -192,7 +169,6 @@ const isUserRole = (value: string): value is UserRole => {
   );
 };
 
-// [04.2] Xác định tiêu đề của trang đang mở.
 const getPageTitle = (
   page: AppPage,
   role: UserRole | null
@@ -214,6 +190,10 @@ const getPageTitle = (
         ? "Tài liệu dùng chung"
         : "Quản lý tài liệu";
 
+    case "course-materials":
+      return "Học liệu theo môn";
+
+    // Giữ tương thích với điều hướng cũ.
     case "review":
       return "Kiểm duyệt học liệu";
 
@@ -223,7 +203,7 @@ const getPageTitle = (
 };
 
 // ======================================================
-// [05] COMPONENT APP LAYOUT
+// APP LAYOUT
 // ======================================================
 
 function AppLayout({
@@ -233,16 +213,8 @@ function AppLayout({
   onLogout,
   children,
 }: AppLayoutProps) {
-  // ----------------------------------------------------
-  // [05.1] QUẢN LÝ SIDEBAR TRÊN MOBILE
-  // ----------------------------------------------------
-
   const [mobileMenuOpen, setMobileMenuOpen] =
     useState(false);
-
-  // ----------------------------------------------------
-  // [05.2] XÁC ĐỊNH VAI TRÒ NGƯỜI DÙNG
-  // ----------------------------------------------------
 
   const role = isUserRole(user.role)
     ? user.role
@@ -251,10 +223,6 @@ function AppLayout({
   const roleLabel = role
     ? ROLE_LABELS[role]
     : "Vai trò chưa xác định";
-
-  // ----------------------------------------------------
-  // [05.3] LẤY MENU PHÙ HỢP VỚI VAI TRÒ
-  // ----------------------------------------------------
 
   const menuItems: MenuItem[] = role
     ? ROLE_MENUS[role]
@@ -266,67 +234,58 @@ function AppLayout({
         },
       ];
 
-  // ----------------------------------------------------
-  // [05.4] TIÊU ĐỀ TRANG VÀ AVATAR
-  // ----------------------------------------------------
-
-  const pageTitle = getPageTitle(activePage, role);
+  const pageTitle = getPageTitle(
+    activePage,
+    role
+  );
 
   const initial =
-    user.full_name?.trim().charAt(0).toUpperCase() ||
-    "U";
-
-  // ----------------------------------------------------
-  // [05.5] XỬ LÝ ĐIỀU HƯỚNG
-  // ----------------------------------------------------
+    user.full_name
+      ?.trim()
+      .charAt(0)
+      .toUpperCase() || "U";
 
   const handleNavigate = (page: AppPage) => {
     onNavigate(page);
-
-    // Đóng sidebar sau khi chọn trang trên mobile.
     setMobileMenuOpen(false);
   };
 
-  // ====================================================
-  // [06] GIAO DIỆN CHÍNH
-  // ====================================================
-
   return (
     <div className="kd-shell">
-      {/* ============================================= */}
-      {/* [06.1] LỚP PHỦ NỀN TRÊN MOBILE */}
-      {/* ============================================= */}
+      {/* LỚP PHỦ NỀN TRÊN MOBILE */}
 
       {mobileMenuOpen && (
         <button
           type="button"
           className="kd-overlay"
           aria-label="Đóng menu"
-          onClick={() => setMobileMenuOpen(false)}
+          onClick={() =>
+            setMobileMenuOpen(false)
+          }
         />
       )}
 
-      {/* ============================================= */}
-      {/* [06.2] SIDEBAR */}
-      {/* ============================================= */}
+      {/* SIDEBAR */}
 
       <aside
-        className={
-          `kd-sidebar ${
-            mobileMenuOpen ? "kd-sidebar-open" : ""
-          }`
-        }
+        className={`kd-sidebar ${
+          mobileMenuOpen
+            ? "kd-sidebar-open"
+            : ""
+        }`}
       >
-        {/* ------------------------------------------- */}
-        {/* LOGO KDOCUMENT */}
-        {/* ------------------------------------------- */}
+        {/* LOGO */}
 
         <div className="kd-logo">
-          <div className="kd-logo-icon">K</div>
+          <div className="kd-logo-icon">
+            K
+          </div>
 
           <div>
             <strong>Kdocument</strong>
-            <small>Learning Management</small>
+            <small>
+              Learning Management
+            </small>
           </div>
         </div>
 
@@ -334,9 +293,7 @@ function AppLayout({
           KHÔNG GIAN LÀM VIỆC
         </div>
 
-        {/* ------------------------------------------- */}
-        {/* MENU ĐIỀU HƯỚNG THEO VAI TRÒ */}
-        {/* ------------------------------------------- */}
+        {/* MENU THEO VAI TRÒ */}
 
         <nav
           className="kd-nav"
@@ -344,11 +301,11 @@ function AppLayout({
         >
           {menuItems.map((item) => {
             const page = item.page;
+
             const isActive =
               page !== undefined &&
               page === activePage;
 
-            // [06.2.1] Chức năng chưa triển khai.
             if (!page) {
               return (
                 <div
@@ -360,7 +317,9 @@ function AppLayout({
                     {item.icon}
                   </span>
 
-                  <span>{item.label}</span>
+                  <span>
+                    {item.label}
+                  </span>
 
                   <small className="kd-coming-soon">
                     Sắp có
@@ -369,34 +328,37 @@ function AppLayout({
               );
             }
 
-            // [06.2.2] Chức năng đã điều hướng được.
             return (
               <button
                 key={item.label}
                 type="button"
-                className={
-                  `kd-nav-item ${
-                    isActive ? "kd-nav-active" : ""
-                  }`
-                }
+                className={`kd-nav-item ${
+                  isActive
+                    ? "kd-nav-active"
+                    : ""
+                }`}
                 aria-current={
-                  isActive ? "page" : undefined
+                  isActive
+                    ? "page"
+                    : undefined
                 }
-                onClick={() => handleNavigate(page)}
+                onClick={() =>
+                  handleNavigate(page)
+                }
               >
                 <span className="material-symbols-outlined">
                   {item.icon}
                 </span>
 
-                <span>{item.label}</span>
+                <span>
+                  {item.label}
+                </span>
               </button>
             );
           })}
         </nav>
 
-        {/* ------------------------------------------- */}
-        {/* THÔNG TIN TÀI KHOẢN CUỐI SIDEBAR */}
-        {/* ------------------------------------------- */}
+        {/* THÔNG TIN TÀI KHOẢN */}
 
         <div className="kd-sidebar-user">
           <div className="kd-user-avatar">
@@ -404,32 +366,33 @@ function AppLayout({
           </div>
 
           <div className="kd-user-information">
-            <strong>{user.full_name}</strong>
-            <small>{roleLabel}</small>
+            <strong>
+              {user.full_name}
+            </strong>
+
+            <small>
+              {roleLabel}
+            </small>
           </div>
         </div>
       </aside>
 
-      {/* ============================================= */}
-      {/* [06.3] KHU VỰC NỘI DUNG CHÍNH */}
-      {/* ============================================= */}
+      {/* KHU VỰC NỘI DUNG */}
 
       <div className="kd-main-area">
-        {/* ------------------------------------------- */}
-        {/* HEADER TRANG */}
-        {/* ------------------------------------------- */}
+        {/* HEADER */}
 
         <header className="kd-topbar">
           <div className="kd-header-left">
-            {/* Nút mở/đóng menu trên mobile. */}
-
             <button
               type="button"
               className="kd-menu-toggle"
               aria-label="Mở menu"
               aria-expanded={mobileMenuOpen}
               onClick={() =>
-                setMobileMenuOpen(!mobileMenuOpen)
+                setMobileMenuOpen(
+                  !mobileMenuOpen
+                )
               }
             >
               <span className="material-symbols-outlined">
@@ -437,20 +400,18 @@ function AppLayout({
               </span>
             </button>
 
-            {/* Breadcrumb và tiêu đề. */}
-
             <div>
               <div className="kd-breadcrumb">
                 Kdocument / {roleLabel}
               </div>
 
-              <h1>{pageTitle}</h1>
+              <h1>
+                {pageTitle}
+              </h1>
             </div>
           </div>
 
-          {/* ----------------------------------------- */}
-          {/* TÀI KHOẢN VÀ NÚT ĐĂNG XUẤT */}
-          {/* ----------------------------------------- */}
+          {/* TÀI KHOẢN + ĐĂNG XUẤT */}
 
           <div className="kd-header-right">
             <div className="kd-header-account">
@@ -459,8 +420,13 @@ function AppLayout({
               </div>
 
               <div>
-                <strong>{user.full_name}</strong>
-                <small>{roleLabel}</small>
+                <strong>
+                  {user.full_name}
+                </strong>
+
+                <small>
+                  {roleLabel}
+                </small>
               </div>
             </div>
 
@@ -473,14 +439,14 @@ function AppLayout({
                 logout
               </span>
 
-              <span>Đăng xuất</span>
+              <span>
+                Đăng xuất
+              </span>
             </button>
           </div>
         </header>
 
-        {/* ------------------------------------------- */}
-        {/* NỘI DUNG ĐƯỢC RENDER THEO activePage */}
-        {/* ------------------------------------------- */}
+        {/* NỘI DUNG TRANG ĐANG MỞ */}
 
         <main className="kd-content">
           {children}

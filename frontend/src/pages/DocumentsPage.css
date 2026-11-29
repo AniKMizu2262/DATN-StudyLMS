@@ -397,3 +397,57 @@
   font-size: 12px;
   line-height: 1.4;
 }
+
+/* =====================================================
+   KDOCUMENT - DAY22
+   TYPOGRAPHY: HỌC LIỆU THEO MÔN
+   Đồng bộ kích thước chữ với trang Quản lý tài liệu
+   ===================================================== */
+
+/* Tiêu đề "Môn phụ trách" */
+.kd-documents aside.kd-documents__panel > h3 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+/* Thẻ lựa chọn từng môn học */
+.kd-documents aside.kd-documents__panel
+  > div > button[aria-pressed] {
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 10px 12px !important;
+  gap: 3px !important;
+}
+
+/* Mã môn học: TEST-REVIEW-001 */
+.kd-documents aside.kd-documents__panel
+  > div > button[aria-pressed] > strong {
+  font-size: 13px !important;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+/* Tên môn học */
+.kd-documents aside.kd-documents__panel
+  > div > button[aria-pressed] > span {
+  font-size: 12px !important;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* Số lượng tài liệu và thùng rác */
+.kd-documents aside.kd-documents__panel
+  > div > button[aria-pressed] > small {
+  font-size: 11px !important;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+/* Giữ bố cục gọn khi tên môn dài */
+.kd-documents aside.kd-documents__panel
+  > div > button[aria-pressed] {
+  overflow-wrap: anywhere;
+}

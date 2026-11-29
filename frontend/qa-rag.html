@@ -1,0 +1,1302 @@
+
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Kdocument | QA Center</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 30px 16px;
+      background: #f6f5fb;
+      color: #272334;
+      font: 13px/1.5 Inter, Arial, sans-serif;
+    }
+
+    main {
+      max-width: 960px;
+      margin: auto;
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      letter-spacing: 1px;
+      font-weight: 800;
+      color: #7957bd;
+    }
+
+    h1 {
+      font-size: 25px;
+      margin: 6px 0;
+    }
+
+    h2 {
+      font-size: 16px;
+      margin: 0 0 15px;
+    }
+
+    p {
+      margin: 8px 0;
+    }
+
+    .muted {
+      color: #737085;
+    }
+
+    .panel {
+      margin: 16px 0;
+      padding: 22px;
+      border-radius: 14px;
+      border: 1px solid #e9e6f1;
+      background: #fff;
+      box-shadow: 0 6px 22px #35305008;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-weight: 650;
+      font-size: 12px;
+    }
+
+    input,
+    select {
+      width: 100%;
+      padding: 10px 11px;
+      border: 1px solid #ddd9e9;
+      border-radius: 9px;
+      font: inherit;
+      background: #fff;
+      color: inherit;
+    }
+
+    select[size] {
+      min-height: 125px;
+    }
+
+    select option {
+      padding: 8px 5px;
+    }
+
+    input:focus,
+    select:focus {
+      outline: 2px solid #c7b5f0;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      border-radius: 9px;
+      padding: 11px 17px;
+      font-weight: 700;
+      background: #7957bd;
+      color: white;
+      font: inherit;
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    .note {
+      margin-top: 12px;
+      color: #625d76;
+    }
+
+    .details {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      background: #f9f7fe;
+      padding: 15px;
+      border: 1px solid #eee7fa;
+      border-radius: 10px;
+      margin-top: 14px;
+    }
+
+    .details div {
+      min-width: 0;
+    }
+
+    .details small {
+      display: block;
+      color: #77708e;
+      margin-bottom: 3px;
+    }
+
+    .details strong {
+      overflow-wrap: anywhere;
+    }
+
+    .message {
+      border-radius: 9px;
+      padding: 11px 13px;
+      margin: 15px 0;
+      background: #f4edff;
+      color: #60439e;
+    }
+
+    .message.error {
+      background: #fff0f3;
+      color: #b0344a;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid #eeecf4;
+      padding: 11px 8px;
+      text-align: left;
+      white-space: normal;
+    }
+
+    th {
+      background: #faf9fe;
+      color: #777084;
+    }
+
+    .pass {
+      color: #21814c;
+      font-weight: 800;
+    }
+
+    .fail {
+      color: #b9384a;
+      font-weight: 800;
+    }
+
+    #summary {
+      margin-top: 14px;
+      font-size: 18px;
+    }
+
+    .check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      margin-top: 12px;
+    }
+
+    .check input {
+      width: auto;
+    }
+
+    @media (max-width: 650px) {
+      .grid,
+      .details {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        padding: 16px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <div class="eyebrow">
+      KDOCUMENT LMS · DEVELOPMENT ONLY
+    </div>
+
+    <h1>QA Center · Kiểm thử tài liệu</h1>
+
+    <p class="muted">
+      Chọn tài liệu theo tên và xem ngay môn học,
+      trạng thái, quyền xem trước khi chạy kiểm thử
+      STUDENT.
+    </p>
+
+    <!-- ==========================================
+         1. LẤY DANH SÁCH BẰNG TEACHER
+         ========================================== -->
+
+    <section class="panel">
+      <h2>
+        1. Lấy danh sách tài liệu bằng tài khoản TEACHER
+      </h2>
+
+      <p class="muted">
+        Nếu QA Center mở trong cùng tab đã đăng nhập
+        TEACHER, có thể dùng phiên hiện tại.
+        Nếu mở tab mới, nhập thông tin TEACHER bên dưới.
+      </p>
+
+      <div class="grid">
+        <label>
+          Email TEACHER
+          <input
+            id="teacherEmail"
+            type="email"
+            autocomplete="off"
+            placeholder="Dùng khi chưa có phiên TEACHER"
+          />
+        </label>
+
+        <label>
+          Mật khẩu TEACHER
+          <input
+            id="teacherPassword"
+            type="password"
+            autocomplete="off"
+          />
+        </label>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="loadBtn">
+          Tải danh sách học liệu
+        </button>
+
+        <span
+          id="inventoryStatus"
+          class="muted"
+        ></span>
+      </div>
+
+      <p class="note">
+        Danh sách gồm tài liệu đang dùng và trong
+        thùng rác thuộc các môn TEACHER được phân công,
+        không dùng tài khoản STUDENT để đọc tài liệu
+        bị hạn chế.
+      </p>
+    </section>
+
+    <!-- ==========================================
+         2. CHỌN TÀI LIỆU THEO TÊN
+         ========================================== -->
+
+    <section class="panel">
+      <h2>2. Chọn tài liệu</h2>
+
+      <div class="grid">
+        <label>
+          Tìm theo tên, mã hoặc tên môn
+
+          <input
+            id="search"
+            type="search"
+            placeholder="Ví dụ: Day21, TEST-REVIEW-001..."
+          />
+        </label>
+
+        <label>
+          Lọc trạng thái
+
+          <select id="statusFilter">
+            <option value="ALL">
+              Tất cả
+            </option>
+
+            <option value="PENDING">
+              Chờ duyệt
+            </option>
+
+            <option value="APPROVED">
+              Đã duyệt
+            </option>
+
+            <option value="REJECTED">
+              Đã từ chối
+            </option>
+
+            <option value="DELETED">
+              Trong thùng rác
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <label style="margin-top:14px">
+        Tên tài liệu (chọn trong danh sách)
+
+        <select
+          id="documentSelect"
+          size="6"
+          aria-label="Chọn tài liệu theo tên"
+        ></select>
+      </label>
+
+      <!-- THÔNG TIN CHI TIẾT CỦA TÀI LIỆU -->
+
+      <div
+        id="documentInfo"
+        class="details"
+        hidden
+      >
+        <div>
+          <small>Tên tài liệu</small>
+          <strong id="infoTitle"></strong>
+        </div>
+
+        <div>
+          <small>Môn học</small>
+          <strong id="infoSubject"></strong>
+        </div>
+
+        <div>
+          <small>Quyền xem</small>
+          <strong id="infoVisibility"></strong>
+        </div>
+
+        <div>
+          <small>Kiểm duyệt</small>
+          <strong id="infoReview"></strong>
+        </div>
+
+        <div>
+          <small>RAG</small>
+          <strong id="infoRag"></strong>
+        </div>
+
+        <div>
+          <small>Tình trạng</small>
+          <strong id="infoDeleted"></strong>
+        </div>
+
+        <div>
+          <small>Kỳ vọng đối với STUDENT</small>
+          <strong id="infoExpected"></strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         3. KIỂM THỬ STUDENT
+         ========================================== -->
+
+    <section class="panel">
+      <h2>
+        3. Chạy kiểm thử bằng tài khoản STUDENT
+      </h2>
+
+      <div class="grid">
+        <label>
+          Email STUDENT
+          <input
+            id="studentEmail"
+            type="email"
+            autocomplete="off"
+          />
+        </label>
+
+        <label>
+          Mật khẩu STUDENT
+          <input
+            id="studentPassword"
+            type="password"
+            autocomplete="off"
+          />
+        </label>
+      </div>
+
+      <label class="check">
+        <input
+          id="checkRag"
+          type="checkbox"
+        />
+
+        Kiểm tra thêm POST /api/rag/ask
+        (có thể tạo phiên chat / tốn quota AI
+        nếu được phép)
+      </label>
+
+      <label style="margin-top:10px">
+        Chunk ID để kiểm tra nguồn RAG (tùy chọn)
+
+        <input
+          id="chunkId"
+          type="number"
+          min="1"
+          placeholder="Có thể để trống"
+        />
+      </label>
+
+      <div class="actions">
+        <button
+          type="button"
+          id="runBtn"
+        >
+          Chạy kiểm thử
+        </button>
+
+        <span class="muted">
+          Kỳ vọng tự tính từ quyền xem, trạng thái
+          duyệt, RAG và xóa mềm.
+        </span>
+      </div>
+
+      <div
+        id="message"
+        class="message"
+        hidden
+      ></div>
+    </section>
+
+    <!-- ==========================================
+         4. KẾT QUẢ
+         ========================================== -->
+
+    <section class="panel">
+      <h2>4. Kết quả kiểm thử</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Kiểm thử</th>
+              <th>Kỳ vọng</th>
+              <th>Thực tế</th>
+              <th>Kết quả</th>
+            </tr>
+          </thead>
+
+          <tbody id="results">
+            <tr>
+              <td colspan="4" class="muted">
+                Chưa chạy kiểm thử.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="summary"></div>
+    </section>
+
+    <p class="muted">
+      Chỉ dùng trên localhost. Không triển khai
+      file qa-rag.html lên production.
+      Mật khẩu/JWT không được lưu vào storage bởi
+      trang này. Token STUDENT chỉ được giữ tạm
+      trong bộ nhớ tab để chạy nhiều lần;
+      làm mới trang sẽ xóa.
+    </p>
+  </main>
+
+  <script>
+    // ==============================================
+    // STATE + HELPERS
+    // ==============================================
+
+    const $ = (id) => document.getElementById(id);
+
+    let catalog = [];
+    let teacherToken = "";
+    let studentToken = "";
+    let currentStudentEmail = "";
+    let selectedId = "";
+
+    function message(text, isError = false) {
+      $("message").hidden = false;
+      $("message").textContent = text;
+      $("message").className =
+        isError ? "message error" : "message";
+    }
+
+    function parseList(data) {
+      if (Array.isArray(data)) {
+        return data;
+      }
+
+      if (data && typeof data === "object") {
+        for (const key of [
+          "documents",
+          "subjects",
+          "items",
+          "rows",
+          "results",
+        ]) {
+          if (Array.isArray(data[key])) {
+            return data[key];
+          }
+        }
+      }
+
+      throw new Error(
+        "API trả về danh sách không hợp lệ."
+      );
+    }
+
+    async function api(url, token, options = {}) {
+      const response = await fetch(url, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(options.headers || {}),
+        },
+      });
+
+      const body = await response
+        .json()
+        .catch(() => null);
+
+      if (
+        !response.ok ||
+        body?.success !== true
+      ) {
+        throw new Error(
+          body?.message ||
+          `Lỗi ${response.status}: ${url}`
+        );
+      }
+
+      return body.data;
+    }
+
+    // ==============================================
+    // ĐĂNG NHẬP BẰNG API THẬT
+    // ==============================================
+
+    async function signIn(email, password, role) {
+      const response = await fetch(
+        "/api/auth/login",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email,
+            password,
+          }),
+        }
+      );
+
+      const body = await response
+        .json()
+        .catch(() => null);
+
+      if (
+        !response.ok ||
+        !body?.success ||
+        !body?.data?.token
+      ) {
+        throw new Error(
+          body?.message ||
+          "Đăng nhập thất bại."
+        );
+      }
+
+      if (body.data.user?.role !== role) {
+        throw new Error(
+          `Tài khoản không phải ${role}.`
+        );
+      }
+
+      return body.data.token;
+    }
+
+    // ==============================================
+    // TỰ XÁC ĐỊNH KỲ VỌNG QUYỀN STUDENT
+    // ==============================================
+
+    function isPublicReady(doc) {
+      return (
+        !doc.deleted_at &&
+        doc.visibility === "PUBLIC" &&
+        doc.review_status === "APPROVED" &&
+        doc.status === "READY"
+      );
+    }
+
+    function displayReview(value) {
+      return (
+        {
+          PENDING: "Chờ duyệt",
+          APPROVED: "Đã duyệt",
+          REJECTED: "Đã từ chối",
+        }[value] ||
+        value ||
+        "—"
+      );
+    }
+
+    function getSelected() {
+      return (
+        catalog.find(
+          (doc) =>
+            String(doc.document_id) ===
+            selectedId
+        ) || null
+      );
+    }
+
+    // ==============================================
+    // HIỂN THỊ THÔNG TIN TÀI LIỆU ĐÃ CHỌN
+    // ==============================================
+
+    function renderDetails() {
+      const doc = getSelected();
+
+      $("documentInfo").hidden = !doc;
+
+      if (!doc) return;
+
+      $("infoTitle").textContent = doc.title;
+
+      $("infoSubject").textContent =
+        `${doc.subject_code || "—"} · ` +
+        `${doc.subject_name || "Không rõ tên môn"}`;
+
+      $("infoVisibility").textContent =
+        doc.visibility === "PUBLIC"
+          ? "Công khai toàn hệ thống"
+          : "Theo môn (PRIVATE)";
+
+      $("infoReview").textContent =
+        displayReview(doc.review_status);
+
+      $("infoRag").textContent =
+        doc.status || "—";
+
+      $("infoDeleted").textContent =
+        doc.deleted_at
+          ? "Đã xóa mềm · Trong thùng rác"
+          : "Đang dùng";
+
+      $("infoExpected").textContent =
+        isPublicReady(doc)
+          ? "ĐƯỢC TRUY CẬP"
+          : "PHẢI BỊ CHẶN";
+    }
+
+    // ==============================================
+    // TÌM KIẾM VÀ HIỂN THỊ DANH SÁCH
+    // ==============================================
+
+    function renderOptions() {
+      const key = $("search")
+        .value
+        .trim()
+        .toLocaleLowerCase("vi");
+
+      const status = $("statusFilter").value;
+      const select = $("documentSelect");
+
+      select.replaceChildren();
+
+      const filtered = catalog.filter((doc) => {
+        const searchable = (
+          `${doc.title} ` +
+          `${doc.subject_code || ""} ` +
+          `${doc.subject_name || ""}`
+        ).toLocaleLowerCase("vi");
+
+        const matchesStatus =
+          status === "ALL" ||
+          (
+            status === "DELETED"
+              ? Boolean(doc.deleted_at)
+              : !doc.deleted_at &&
+                doc.review_status === status
+          );
+
+        return (
+          searchable.includes(key) &&
+          matchesStatus
+        );
+      });
+
+      for (const doc of filtered) {
+        const option = new Option(
+          `${doc.title} · ` +
+          `${doc.subject_code || "Dùng chung"} · ` +
+          `${
+            doc.deleted_at
+              ? "Đã xóa"
+              : displayReview(doc.review_status)
+          } · ${doc.status}`,
+          String(doc.document_id)
+        );
+
+        select.add(option);
+      }
+
+      if (
+        filtered.some(
+          (doc) =>
+            String(doc.document_id) ===
+            selectedId
+        )
+      ) {
+        select.value = selectedId;
+      } else {
+        selectedId = "";
+        select.selectedIndex = -1;
+      }
+
+      $("inventoryStatus").textContent =
+        `${catalog.length} tài liệu · ` +
+        `Đang hiển thị ${filtered.length}`;
+
+      renderDetails();
+    }
+
+    $("search").addEventListener(
+      "input",
+      renderOptions
+    );
+
+    $("statusFilter").addEventListener(
+      "change",
+      renderOptions
+    );
+
+    $("documentSelect").addEventListener(
+      "change",
+      () => {
+        selectedId = $("documentSelect").value;
+
+        renderDetails();
+
+        $("results").replaceChildren();
+        $("summary").textContent = "";
+      }
+    );
+
+    // ==============================================
+    // LOAD DANH SÁCH BẰNG TEACHER
+    // ==============================================
+
+    $("loadBtn").addEventListener(
+      "click",
+      async () => {
+        if (
+          !["localhost", "127.0.0.1"].includes(
+            location.hostname
+          )
+        ) {
+          message(
+            "QA Center chỉ được chạy trên localhost.",
+            true
+          );
+          return;
+        }
+
+        const button = $("loadBtn");
+        button.disabled = true;
+
+        try {
+          let token = "";
+
+          const email = $("teacherEmail")
+            .value
+            .trim();
+
+          const password =
+            $("teacherPassword").value;
+
+          // Ưu tiên đăng nhập TEACHER thủ công
+          // khi đã nhập đầy đủ thông tin.
+          if (email && password) {
+            token = await signIn(
+              email,
+              password,
+              "TEACHER"
+            );
+          } else {
+            // Dùng phiên Kdocument ở cùng tab
+            // nếu đang đăng nhập TEACHER.
+            const session = JSON.parse(
+              sessionStorage.getItem(
+                "kdocument_session"
+              ) || "null"
+            );
+
+            if (
+              session?.user?.role === "TEACHER" &&
+              session.token
+            ) {
+              token = session.token;
+            } else if (teacherToken) {
+              token = teacherToken;
+            } else {
+              throw new Error(
+                "Nhập tài khoản TEACHER hoặc mở QA " +
+                "trong cùng tab đã đăng nhập TEACHER."
+              );
+            }
+          }
+
+          const [
+            managedData,
+            trashData,
+            subjectData,
+          ] = await Promise.all([
+            api(
+              "/api/documents/managed",
+              token
+            ),
+
+            api(
+              "/api/documents/trash",
+              token
+            ),
+
+            api(
+              "/api/subjects/mine",
+              token
+            ),
+          ]);
+
+          const subjects =
+            parseList(subjectData);
+
+          const subjectMap = new Map(
+            subjects.map((s) => [
+              Number(s.subject_id),
+              s,
+            ])
+          );
+
+          const active = parseList(
+            managedData
+          ).map((doc) => ({
+            ...doc,
+            deleted_at: null,
+          }));
+
+          const trash =
+            parseList(trashData);
+
+          // Kết hợp tài liệu đang dùng và đã xóa.
+          // Ghép môn theo subject_id khi cần.
+          catalog = [
+            ...active,
+            ...trash,
+          ]
+            .map((doc) => {
+              const subject = subjectMap.get(
+                Number(doc.subject_id)
+              );
+
+              return {
+                ...doc,
+
+                subject_code:
+                  doc.subject_code ||
+                  subject?.subject_code ||
+                  "",
+
+                subject_name:
+                  doc.subject_name ||
+                  subject?.subject_name ||
+                  "",
+              };
+            })
+            .sort(
+              (a, b) =>
+                String(
+                  a.subject_name
+                ).localeCompare(
+                  String(b.subject_name),
+                  "vi"
+                ) ||
+                String(
+                  a.title
+                ).localeCompare(
+                  String(b.title),
+                  "vi"
+                )
+            );
+
+          teacherToken = token;
+
+          // Không giữ mật khẩu trong input.
+          $("teacherPassword").value = "";
+
+          selectedId = "";
+
+          renderOptions();
+
+          message(
+            `Đã tải ${catalog.length} tài liệu. ` +
+            "Tìm theo tên rồi chọn tài liệu cần test."
+          );
+        } catch (error) {
+          message(
+            error instanceof Error
+              ? error.message
+              : "Không tải được tài liệu.",
+            true
+          );
+        } finally {
+          button.disabled = false;
+        }
+      }
+    );
+
+    // ==============================================
+    // CHỈ KIỂM TRA HTTP STATUS
+    // ==============================================
+
+    async function statusOf(url, token) {
+      const response = await fetch(
+        url,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      await response.body?.cancel();
+
+      return response.status;
+    }
+
+    // ==============================================
+    // CHẠY REGRESSION STUDENT
+    // ==============================================
+
+    $("runBtn").addEventListener(
+      "click",
+      async () => {
+        const doc = getSelected();
+
+        if (!doc) {
+          message(
+            "Chọn một tài liệu theo tên trước.",
+            true
+          );
+          return;
+        }
+
+        if (
+          !["localhost", "127.0.0.1"].includes(
+            location.hostname
+          )
+        ) {
+          message(
+            "QA Center chỉ được chạy trên localhost.",
+            true
+          );
+          return;
+        }
+
+        const studentEmail = $(
+          "studentEmail"
+        ).value.trim();
+
+        const studentPassword = $(
+          "studentPassword"
+        ).value;
+
+        const canReuseStudent =
+          studentToken &&
+          currentStudentEmail === studentEmail;
+
+        if (
+          !studentEmail ||
+          (!studentPassword && !canReuseStudent)
+        ) {
+          message(
+            "Nhập tài khoản STUDENT " +
+            "(lần đầu cần mật khẩu).",
+            true
+          );
+          return;
+        }
+
+        const chunkInput =
+          $("chunkId").value;
+
+        const chunkId = chunkInput
+          ? Number(chunkInput)
+          : null;
+
+        if (
+          chunkId !== null &&
+          (
+            !Number.isSafeInteger(chunkId) ||
+            chunkId <= 0
+          )
+        ) {
+          message(
+            "Chunk ID không hợp lệ.",
+            true
+          );
+          return;
+        }
+
+        const button = $("runBtn");
+        button.disabled = true;
+
+        $("results").replaceChildren();
+        $("summary").textContent = "";
+
+        let passed = 0;
+        let total = 0;
+
+        // Thêm một dòng vào bảng kết quả.
+        function record(
+          name,
+          expected,
+          actual,
+          ok
+        ) {
+          total += 1;
+
+          if (ok) {
+            passed += 1;
+          }
+
+          const tr =
+            document.createElement("tr");
+
+          for (const value of [
+            name,
+            expected,
+            actual,
+            ok ? "PASS" : "FAIL",
+          ]) {
+            const cell =
+              document.createElement("td");
+
+            cell.textContent = String(value);
+            tr.appendChild(cell);
+          }
+
+          tr.lastChild.className =
+            ok ? "pass" : "fail";
+
+          $("results").appendChild(tr);
+        }
+
+        const allowed =
+          isPublicReady(doc);
+
+        const blocked = (status) =>
+          status === 403 ||
+          status === 404;
+
+        try {
+          message(
+            `Đang kiểm thử “${doc.title}”...`
+          );
+
+          // Đăng nhập một lần hoặc dùng token
+          // STUDENT đang giữ trong bộ nhớ.
+          const token = studentPassword
+            ? await signIn(
+                studentEmail,
+                studentPassword,
+                "STUDENT"
+              )
+            : studentToken;
+
+          studentToken = token;
+
+          currentStudentEmail =
+            studentEmail;
+
+          $("studentPassword").value = "";
+
+          // ======================================
+          // TEST 1: ACCESSIBLE LIST
+          // ======================================
+
+          const list = await api(
+            "/api/documents/accessible",
+            token
+          );
+
+          const listed = parseList(
+            list
+          ).some(
+            (item) =>
+              Number(item.document_id) ===
+              Number(doc.document_id)
+          );
+
+          record(
+            "Danh sách accessible",
+            allowed
+              ? "Có tài liệu"
+              : "Không có",
+            listed ? "Có" : "Không",
+            listed === allowed
+          );
+
+          // ======================================
+          // TEST 2: GET CHI TIẾT
+          // ======================================
+
+          const detailStatus =
+            await statusOf(
+              `/api/documents/${doc.document_id}`,
+              token
+            );
+
+          record(
+            "GET chi tiết",
+            allowed ? "200" : "403 / 404",
+            detailStatus,
+            allowed
+              ? detailStatus === 200
+              : blocked(detailStatus)
+          );
+
+          // ======================================
+          // TEST 3: TẢI PDF
+          // ======================================
+
+          const downloadStatus =
+            await statusOf(
+              `/api/documents/${doc.document_id}/download`,
+              token
+            );
+
+          record(
+            "GET download PDF",
+            allowed ? "200" : "403 / 404",
+            downloadStatus,
+            allowed
+              ? downloadStatus === 200
+              : blocked(downloadStatus)
+          );
+
+          // ======================================
+          // TEST 4: RAG /ASK (TÙY CHỌN)
+          // ======================================
+
+          if ($("checkRag").checked) {
+            const response = await fetch(
+              "/api/rag/ask",
+              {
+                method: "POST",
+                headers: {
+                  Authorization:
+                    `Bearer ${token}`,
+                  "Content-Type":
+                    "application/json",
+                },
+                body: JSON.stringify({
+                  document_id:
+                    doc.document_id,
+
+                  question:
+                    "Tóm tắt ngắn nội dung tài liệu kiểm thử.",
+                }),
+              }
+            );
+
+            const body = await response
+              .json()
+              .catch(() => null);
+
+            record(
+              "POST RAG /ask",
+              allowed
+                ? "200 + success"
+                : "403 / 404",
+
+              `${response.status} · ` +
+              `${body?.message || ""}`,
+
+              allowed
+                ? response.status === 200 &&
+                  body?.success === true
+                : blocked(response.status)
+            );
+          }
+
+          // ======================================
+          // TEST 5: NGUỒN RAG (TÙY CHỌN)
+          // ======================================
+
+          if (chunkId !== null) {
+            const code = await statusOf(
+              `/api/rag/sources/` +
+              `${doc.document_id}/${chunkId}`,
+              token
+            );
+
+            record(
+              "GET nguồn RAG",
+              allowed
+                ? "200"
+                : "403 / 404",
+
+              code,
+
+              allowed
+                ? code === 200
+                : blocked(code)
+            );
+          }
+
+          // ======================================
+          // TỔNG KẾT
+          // ======================================
+
+          $("summary").textContent =
+            `${passed}/${total} PASS`;
+
+          $("summary").className =
+            passed === total
+              ? "pass"
+              : "fail";
+
+          message(
+            passed === total
+              ? "Các bài kiểm thử đã chạy đều PASS."
+              : "Có kiểm thử FAIL, cần xem mã HTTP.",
+            passed !== total
+          );
+        } catch (error) {
+          message(
+            error instanceof Error
+              ? error.message
+              : "Kiểm thử thất bại.",
+            true
+          );
+
+          $("summary").textContent =
+            `Đã chạy ${total} phép kiểm thử ` +
+            "trước khi gặp lỗi.";
+        } finally {
+          button.disabled = false;
+        }
+      }
+    );
+
+    renderOptions();
+  </script>
+</body>
+</html>

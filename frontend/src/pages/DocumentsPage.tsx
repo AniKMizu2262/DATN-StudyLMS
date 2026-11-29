@@ -11,16 +11,8 @@ import { apiRequest } from "../services/api";
 import "./DocumentsPage.css";
 
 // ======================================================
-// KDOCUMENT | DAY21
+// KDOCUMENT | DAY22
 // DOCUMENT MANAGEMENT + REVIEW + RAG + LIBRARY
-//
-// - Upload PDF
-// - Duyệt tài liệu
-// - Từ chối tài liệu kèm lý do
-// - Xử lý RAG + Docling
-// - Thư viện tài liệu và lịch sử duyệt
-// - Chọn môn, tài liệu theo tên
-// - Mở PDF qua JWT
 // ======================================================
 
 type Visibility = "PUBLIC" | "COURSE";
@@ -209,17 +201,15 @@ export default function DocumentsPage({
     useState<number[]>([]);
 
   // ====================================================
-  // [05] STATE TỪ CHỐI - DAY21
+  // [05] STATE TỪ CHỐI
   // ====================================================
 
   const [rejectingId, setRejectingId] =
     useState<number | null>(null);
 
-  // Lý do có sẵn hoặc lý do tự nhập.
   const [rejectionReason, setRejectionReason] =
     useState("");
 
-  // Chỉ hiển thị textarea khi chọn "Khác".
   const [isCustomReason, setIsCustomReason] =
     useState(false);
 
@@ -333,7 +323,6 @@ export default function DocumentsPage({
           readList<Subject>(result.data)
         );
 
-        // Không tự chọn môn đầu tiên.
         setSubjectId("");
         setProcessSubjectId("");
         setSelectedDocumentId("");
@@ -354,11 +343,7 @@ export default function DocumentsPage({
   }, [teacher, token]);
 
   // ====================================================
-  // [10] LOAD TÀI LIỆU
-  //
-  // /pending: chờ kiểm duyệt
-  // /processable: đã duyệt, chờ RAG
-  // /managed: toàn bộ tài liệu thuộc quyền quản lý
+  // [10] LOAD DANH SÁCH TÀI LIỆU
   // ====================================================
 
   useEffect(() => {
@@ -429,7 +414,7 @@ export default function DocumentsPage({
   }, [canManage, token, reloadKey]);
 
   // ====================================================
-  // [11] LỌC TÀI LIỆU ĐỦ ĐIỀU KIỆN XỬ LÝ RAG
+  // [11] TÀI LIỆU ĐỦ ĐIỀU KIỆN RAG
   // ====================================================
 
   const eligible = useMemo(
@@ -546,14 +531,16 @@ export default function DocumentsPage({
 
     const body = new FormData();
 
-   body.append("file", file);
-body.append("title", title.trim());
+    body.append("file", file);
+    body.append("title", title.trim());
 
-// Giao diện gọi COURSE, backend hiện lưu là PRIVATE.
-body.append(
-  "visibility",
-  visibility === "COURSE" ? "PRIVATE" : "PUBLIC"
-);
+    // Frontend COURSE -> Backend PRIVATE.
+    body.append(
+      "visibility",
+      visibility === "COURSE"
+        ? "PRIVATE"
+        : "PUBLIC"
+    );
 
     if (teacher) {
       body.append("subject_id", subjectId);
@@ -585,7 +572,6 @@ body.append(
       }
 
       setLastUpload(result.data);
-
       setTitle("");
       setFile(null);
 
@@ -648,7 +634,6 @@ body.append(
         ...new Set([...old, id]),
       ]);
 
-      // Đóng form từ chối nếu đang mở.
       setRejectingId(null);
       setRejectionReason("");
       setIsCustomReason(false);
@@ -692,7 +677,7 @@ body.append(
   };
 
   // ====================================================
-  // [15] TỪ CHỐI TÀI LIỆU - DAY21
+  // [15] TỪ CHỐI TÀI LIỆU
   // ====================================================
 
   const openRejectForm = (id: number) => {
@@ -770,20 +755,17 @@ body.append(
         );
       }
 
-      // Đóng form sau khi server xác nhận.
       setRejectingId(null);
       setRejectionReason("");
       setIsCustomReason(false);
       setRejectionError("");
 
-      // Loại khỏi danh sách chờ duyệt.
       setPending((current) =>
         current.filter(
           (doc) => doc.document_id !== id
         )
       );
 
-      // Không cho xử lý RAG.
       setProcessable((current) =>
         current.filter(
           (doc) => doc.document_id !== id
@@ -796,8 +778,6 @@ body.append(
         setSelectedDocumentId("");
       }
 
-      // Cập nhật giao diện tạm thời,
-      // sau đó tải dữ liệu thật từ backend.
       setManaged((current) =>
         current.map((doc) =>
           doc.document_id === id
@@ -1016,7 +996,7 @@ body.append(
       <div className="kd-documents__header">
         <div>
           <div className="kd-documents__eyebrow">
-            KDOCUMENT LMS · DAY21
+            KDOCUMENT LMS · DAY22
           </div>
 
           <h2>
@@ -1417,9 +1397,7 @@ body.append(
                         : "CHỜ DUYỆT"}
                     </span>
 
-                    {/* ================================= */}
-                    {/* FORM TỪ CHỐI - DAY21 FIX */}
-                    {/* ================================= */}
+                    {/* FORM TỪ CHỐI */}
 
                     {isRejecting && !approved && (
                       <form
@@ -1457,8 +1435,6 @@ body.append(
                             từ chối tài liệu.
                           </small>
                         </div>
-
-                        {/* CHỌN LÝ DO TỪ CHỐI */}
 
                         <label
                           style={{
@@ -1525,8 +1501,6 @@ body.append(
                           </select>
                         </label>
 
-                        {/* CHỈ HIỆN KHI CHỌN KHÁC */}
-
                         {isCustomReason && (
                           <label
                             style={{
@@ -1576,8 +1550,8 @@ body.append(
                               textAlign: "right",
                             }}
                           >
-                            {rejectionReason.length}
-                            /{MAX_REASON_LENGTH} ký tự
+                            {rejectionReason.length}/
+                            {MAX_REASON_LENGTH} ký tự
                           </small>
                         )}
 
@@ -1589,8 +1563,6 @@ body.append(
                             {rejectionError}
                           </p>
                         )}
-
-                        {/* NÚT HỦY / XÁC NHẬN */}
 
                         <div
                           style={{
@@ -1714,7 +1686,7 @@ body.append(
       </div>
 
       {/* ============================================== */}
-      {/* [22] THƯ VIỆN TÀI LIỆU */}
+      {/* [22] THƯ VIỆN TÀI LIỆU VÀ LỊCH SỬ DUYỆT */}
       {/* ============================================== */}
 
       <div className="kd-documents__panel">
@@ -1884,15 +1856,14 @@ body.append(
                       : ""}
                   </small>
 
-                  {/* LÝ DO TỪ CHỐI ĐƯỢC LƯU */}
+                  {/* LÝ DO TỪ CHỐI */}
 
                   {doc.review_status === "REJECTED" &&
                     doc.rejection_reason && (
                       <div
                         style={{
                           padding: "10px 12px",
-                          border:
-                            "1px solid #f0d4d9",
+                          border: "1px solid #f0d4d9",
                           borderRadius: 9,
                           background: "#fff5f6",
                           color: "#a52a3c",
@@ -1902,14 +1873,24 @@ body.append(
                       >
                         <strong>
                           Lý do từ chối:
-                        </strong>
-                        {" "}
+                        </strong>{" "}
                         {doc.rejection_reason}
                       </div>
                     )}
                 </div>
 
-                <div className="kd-documents__item-actions">
+                {/* CHỈ XEM PDF VÀ XỬ LÝ RAG.
+                    KHÔNG CHỈNH SỬA Ở ĐÂY. */}
+
+                <div
+                  className="kd-documents__item-actions"
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "stretch",
+                    gap: 8,
+                  }}
+                >
                   <button
                     type="button"
                     className="kd-documents__secondary"
@@ -1928,8 +1909,7 @@ body.append(
                       : "Xem PDF"}
                   </button>
 
-                  {doc.review_status ===
-                    "APPROVED" &&
+                  {doc.review_status === "APPROVED" &&
                     doc.status === "PENDING" && (
                       <button
                         type="button"
