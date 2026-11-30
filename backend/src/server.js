@@ -3,80 +3,155 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
-// Import cấu hình và các nhóm API
 const pool = require("./config/database");
 
 const authRoutes = require("./routes/auth.routes");
+// DAY24 - ĐĂNG KÝ CÔNG KHAI
+const publicRegisterRouter =
+  require("./routes/publicRegister.routes");
 const subjectRoutes = require("./routes/subject.routes");
 const documentRoutes = require("./routes/document.routes");
-// [DAY13] API hỏi đáp RAG
+
+const adminUsersRouter = require(
+  "./routes/adminUsers.routes"
+);
+
 const createRagRouter = require("./routes/rag.routes");
-
-
-
-// [DAY 17] Router quản lý lịch sử hội thoại AI
 const createChatRouter = require("./routes/chat.routes");
 
-// Middleware JWT hiện có của Kdocument
 const verifyToken = require("./middleware/auth.middleware");
 
-// Khởi tạo ứng dụng Express
+const freshAccountGuard = require(
+  "./middleware/freshAccount.middleware"
+);
+const passwordResetRouter =
+  require("./routes/passwordReset.routes");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Middleware xử lý request
+// ======================================================
+// MIDDLEWARE
+// ======================================================
+
 app.use(cors());
 app.use(express.json());
 
-// Kiểm tra trạng thái server
-app.get("/api/health", (req, res) => {
+// ======================================================
+// HEALTH CHECK
+// ======================================================
+
+app.get("/api/health", (_req, res) => {
+  return res.status(200).json({
+    success: true,
+    message: "Kdocument API is running",
+  });
+});
+
+app.get("/api/health/db", async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      "SELECT DATABASE() AS database_name, 1 AS connection_test"
+    );
+
     return res.status(200).json({
-        success: true,
-        message: "Kdocument API is running"
+      success: true,
+      message: "MySQL connection successful",
+      database: rows[0].database_name,
     });
+  } catch (error) {
+    console.error(
+      "MySQL connection error:",
+      error.message
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "MySQL connection failed",
+    });
+  }
 });
 
-// Kiểm tra kết nối MySQL
-app.get("/api/health/db", async (req, res) => {
-    try {
-        const [rows] = await pool.query(
-            "SELECT DATABASE() AS database_name, 1 AS connection_test"
-        );
+// ======================================================
+// DAY24 - KIỂM TRA JWT VỚI DATABASE
+// ======================================================
 
-        return res.status(200).json({
-            success: true,
-            message: "MySQL connection successful",
-            database: rows[0].database_name
+// Chặn token của tài khoản đã khóa
+// hoặc token mang vai trò cũ.
+app.use("/api", freshAccountGuard);
+
+// ======================================================
+// DAY24 - CHẶN ĐĂNG NHẬP TÀI KHOẢN ĐÃ KHÓA
+// ======================================================
+
+// Thực hiện trước login controller hiện tại.
+// Không can thiệp vào xác minh mật khẩu.
+
+app.post("/api/auth/login", async (req, res, next) => {
+  try {
+    const email =
+      typeof req.body?.email === "string"
+        ? req.body.email.trim()
+        : "";
+
+    if (email) {
+      const [rows] = await pool.query(
+        `SELECT is_active
+         FROM users
+         WHERE email = ?
+         LIMIT 1`,
+        [email]
+      );
+
+      if (
+        rows.length > 0 &&
+        Number(rows[0].is_active) !== 1
+      ) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Tài khoản đã bị vô hiệu hóa. Liên hệ quản trị viên.",
         });
-
-    } catch (error) {
-        console.error("MySQL connection error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "MySQL connection failed"
-        });
+      }
     }
+
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
-// Đăng ký các nhóm API
+// ======================================================
+// ĐĂNG KÝ CÁC NHÓM API
+// ======================================================
+// DAY24 - ĐĂNG KÝ SINH VIÊN
+app.use("/api/auth", publicRegisterRouter);
+// DAY24 - QUÊN MẬT KHẨU BẰNG EMAIL OTP
+app.use("/api/auth", passwordResetRouter);
 app.use("/api/auth", authRoutes);
 app.use("/api/subjects", subjectRoutes);
 app.use("/api/documents", documentRoutes);
-// [DAY13] Đăng ký API RAG có xác thực JWT
-app.use("/api/rag", createRagRouter(verifyToken));
+
+// DAY24 - CRUD tài khoản
+app.use("/api/admin/users", adminUsersRouter);
+
+// RAG
+app.use(
+  "/api/rag",
+  createRagRouter(verifyToken)
+);
+
+// Lịch sử hội thoại
+app.use(
+  "/api/chat",
+  createChatRouter(verifyToken)
+);
 
 // ======================================================
-// [DAY 17] API LỊCH SỬ HỘI THOẠI
+// KHỞI CHẠY SERVER
 // ======================================================
 
-
-
-
-// API quản lý phiên và lịch sử hội thoại
-app.use("/api/chat", createChatRouter(verifyToken));
-
-// Khởi chạy server
 app.listen(PORT, () => {
-    console.log(`Server is running at http://localhost:${PORT}`);
+  console.log(
+    `Server is running at http://localhost:${PORT}`
+  );
 });

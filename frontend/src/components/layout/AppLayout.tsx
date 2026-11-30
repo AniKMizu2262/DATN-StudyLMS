@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import "./AppLayout.css";
 
 // ======================================================
-// KDOCUMENT - DAY23
+// KDOCUMENT - DAY24
 // KHUNG GIAO DIỆN CHUNG CHO 3 VAI TRÒ
 // ======================================================
 
@@ -14,6 +14,7 @@ export type AppPage =
   | "documents"
   | "course-materials"
   | "student-library"
+  | "admin-users"
   | "review";
 
 type UserRole = "STUDENT" | "TEACHER" | "ADMIN";
@@ -123,10 +124,14 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       icon: "space_dashboard",
       page: "dashboard",
     },
+
+    // DAY24 - QUẢN LÝ NGƯỜI DÙNG
     {
       label: "Người dùng",
       icon: "group",
+      page: "admin-users",
     },
+
     {
       label: "Phân quyền",
       icon: "admin_panel_settings",
@@ -190,6 +195,10 @@ function getPageTitle(
 
     case "student-library":
       return "Thư viện tài liệu";
+
+    // DAY24 - TIÊU ĐỀ TRANG ADMIN
+    case "admin-users":
+      return "Quản lý người dùng";
 
     case "review":
       return "Kiểm duyệt học liệu";

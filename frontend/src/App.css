@@ -385,3 +385,35 @@
         margin-top: 55px;
     }
 }
+/* ======================================================
+   DAY24 - THÔNG BÁO ĐĂNG KÝ THÀNH CÔNG
+   ====================================================== */
+
+.auth-success-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+
+  margin-top: 20px;
+  margin-bottom: 24px;
+
+  padding: 13px 15px;
+
+  background: #effaf3;
+  border: 1px solid #ccebd6;
+  border-radius: 10px;
+
+  color: #237a49;
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.auth-success-notice .material-symbols-outlined {
+  font-size: 19px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #279557;
+}
