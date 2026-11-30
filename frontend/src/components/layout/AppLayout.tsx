@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import "./AppLayout.css";
 
 // ======================================================
-// KDOCUMENT - DAY22
+// KDOCUMENT - DAY23
 // KHUNG GIAO DIỆN CHUNG CHO 3 VAI TRÒ
 // ======================================================
 
@@ -13,6 +13,7 @@ export type AppPage =
   | "subjects"
   | "documents"
   | "course-materials"
+  | "student-library"
   | "review";
 
 type UserRole = "STUDENT" | "TEACHER" | "ADMIN";
@@ -39,7 +40,7 @@ interface MenuItem {
 }
 
 // ======================================================
-// TÊN HIỂN THỊ THEO VAI TRÒ
+// TÊN VAI TRÒ
 // ======================================================
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -49,7 +50,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 // ======================================================
-// MENU SIDEBAR
+// MENU THEO VAI TRÒ
 // ======================================================
 
 const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
@@ -65,8 +66,9 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       page: "subjects",
     },
     {
-      label: "Tài liệu",
+      label: "Thư viện tài liệu",
       icon: "folder_open",
+      page: "student-library",
     },
     {
       label: "Trợ lý AI",
@@ -94,21 +96,16 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       icon: "school",
       page: "subjects",
     },
-
-    // DAY22: UPLOAD + DUYỆT + RAG + LỊCH SỬ
     {
       label: "Quản lý tài liệu",
       icon: "folder_open",
       page: "documents",
     },
-
-    // DAY22: CHỈNH SỬA THEO MÔN
     {
       label: "Học liệu theo môn",
       icon: "library_books",
       page: "course-materials",
     },
-
     {
       label: "Trợ lý AI",
       icon: "auto_awesome",
@@ -159,20 +156,18 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
 // HELPERS
 // ======================================================
 
-const isUserRole = (
-  value: string
-): value is UserRole => {
+function isUserRole(value: string): value is UserRole {
   return (
     value === "STUDENT" ||
     value === "TEACHER" ||
     value === "ADMIN"
   );
-};
+}
 
-const getPageTitle = (
+function getPageTitle(
   page: AppPage,
   role: UserRole | null
-): string => {
+): string {
   switch (page) {
     case "dashboard":
       return "Tổng quan";
@@ -193,20 +188,22 @@ const getPageTitle = (
     case "course-materials":
       return "Học liệu theo môn";
 
-    // Giữ tương thích với điều hướng cũ.
+    case "student-library":
+      return "Thư viện tài liệu";
+
     case "review":
       return "Kiểm duyệt học liệu";
 
     default:
       return "Kdocument LMS";
   }
-};
+}
 
 // ======================================================
 // APP LAYOUT
 // ======================================================
 
-function AppLayout({
+export default function AppLayout({
   user,
   activePage,
   onNavigate,
@@ -252,7 +249,7 @@ function AppLayout({
 
   return (
     <div className="kd-shell">
-      {/* LỚP PHỦ NỀN TRÊN MOBILE */}
+      {/* LỚP PHỦ MOBILE */}
 
       {mobileMenuOpen && (
         <button
@@ -293,7 +290,7 @@ function AppLayout({
           KHÔNG GIAN LÀM VIỆC
         </div>
 
-        {/* MENU THEO VAI TRÒ */}
+        {/* MENU */}
 
         <nav
           className="kd-nav"
@@ -317,9 +314,7 @@ function AppLayout({
                     {item.icon}
                   </span>
 
-                  <span>
-                    {item.label}
-                  </span>
+                  <span>{item.label}</span>
 
                   <small className="kd-coming-soon">
                     Sắp có
@@ -350,15 +345,13 @@ function AppLayout({
                   {item.icon}
                 </span>
 
-                <span>
-                  {item.label}
-                </span>
+                <span>{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* THÔNG TIN TÀI KHOẢN */}
+        {/* TÀI KHOẢN CUỐI SIDEBAR */}
 
         <div className="kd-sidebar-user">
           <div className="kd-user-avatar">
@@ -366,21 +359,16 @@ function AppLayout({
           </div>
 
           <div className="kd-user-information">
-            <strong>
-              {user.full_name}
-            </strong>
-
-            <small>
-              {roleLabel}
-            </small>
+            <strong>{user.full_name}</strong>
+            <small>{roleLabel}</small>
           </div>
         </div>
       </aside>
 
-      {/* KHU VỰC NỘI DUNG */}
+      {/* KHU VỰC CHÍNH */}
 
       <div className="kd-main-area">
-        {/* HEADER */}
+        {/* TOPBAR */}
 
         <header className="kd-topbar">
           <div className="kd-header-left">
@@ -405,9 +393,7 @@ function AppLayout({
                 Kdocument / {roleLabel}
               </div>
 
-              <h1>
-                {pageTitle}
-              </h1>
+              <h1>{pageTitle}</h1>
             </div>
           </div>
 
@@ -420,13 +406,8 @@ function AppLayout({
               </div>
 
               <div>
-                <strong>
-                  {user.full_name}
-                </strong>
-
-                <small>
-                  {roleLabel}
-                </small>
+                <strong>{user.full_name}</strong>
+                <small>{roleLabel}</small>
               </div>
             </div>
 
@@ -438,15 +419,12 @@ function AppLayout({
               <span className="material-symbols-outlined">
                 logout
               </span>
-
-              <span>
-                Đăng xuất
-              </span>
+              <span>Đăng xuất</span>
             </button>
           </div>
         </header>
 
-        {/* NỘI DUNG TRANG ĐANG MỞ */}
+        {/* NỘI DUNG */}
 
         <main className="kd-content">
           {children}
@@ -455,5 +433,3 @@ function AppLayout({
     </div>
   );
 }
-
-export default AppLayout;

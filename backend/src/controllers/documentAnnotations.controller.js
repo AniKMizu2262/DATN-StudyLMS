@@ -1,0 +1,184 @@
+
+"use strict";
+
+const pool = require("../config/database");
+
+const MAX_ANNOTATIONS_BYTES = 2 * 1024 * 1024;
+
+function idsFromRequest(req) {
+  const documentId = Number(req.params.id);
+  const userId = Number(req.user?.userId);
+
+  if (
+    !Number.isSafeInteger(documentId) ||
+    documentId <= 0 ||
+    !Number.isSafeInteger(userId) ||
+    userId <= 0
+  ) {
+    return null;
+  }
+
+  return { documentId, userId };
+}
+
+// Không chỉ kiểm tra đăng nhập.
+// STUDENT chỉ được ghi chú tài liệu công khai,
+// đã duyệt, READY và chưa xóa mềm.
+async function studentCanAnnotate(documentId) {
+  const [rows] = await pool.query(
+    `SELECT document_id
+     FROM documents
+     WHERE document_id = ?
+       AND deleted_at IS NULL
+       AND visibility = 'PUBLIC'
+       AND review_status = 'APPROVED'
+       AND status = 'READY'
+     LIMIT 1`,
+    [documentId]
+  );
+
+  return rows.length > 0;
+}
+
+// GET /api/documents/:id/annotations
+async function getMyAnnotations(req, res) {
+  try {
+    if (req.user?.role !== "STUDENT") {
+      return res.status(403).json({
+        success: false,
+        message: "Chỉ sinh viên được dùng ghi chú cá nhân.",
+      });
+    }
+
+    const ids = idsFromRequest(req);
+
+    if (!ids) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã tài liệu không hợp lệ.",
+      });
+    }
+
+    if (!(await studentCanAnnotate(ids.documentId))) {
+      return res.status(403).json({
+        success: false,
+        message: "Tài liệu không còn quyền truy cập.",
+      });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT annotations_json, updated_at
+       FROM document_annotation_drafts
+       WHERE user_id = ?
+         AND document_id = ?
+       LIMIT 1`,
+      [ids.userId, ids.documentId]
+    );
+
+    return res.json({
+      success: true,
+      data: {
+        bundle: rows[0]?.annotations_json ?? null,
+        updated_at: rows[0]?.updated_at ?? null,
+      },
+    });
+  } catch (error) {
+    console.error("[ANNOTATIONS GET]", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Không đọc được ghi chú cá nhân.",
+    });
+  }
+}
+
+// PUT /api/documents/:id/annotations
+async function putMyAnnotations(req, res) {
+  try {
+    if (req.user?.role !== "STUDENT") {
+      return res.status(403).json({
+        success: false,
+        message: "Chỉ sinh viên được lưu ghi chú cá nhân.",
+      });
+    }
+
+    const ids = idsFromRequest(req);
+
+    if (!ids) {
+      return res.status(400).json({
+        success: false,
+        message: "Mã tài liệu không hợp lệ.",
+      });
+    }
+
+    const bundle = req.body;
+
+    if (
+      typeof bundle !== "string" ||
+      !bundle.length ||
+      Buffer.byteLength(bundle, "utf8") >
+        MAX_ANNOTATIONS_BYTES
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Dữ liệu ghi chú không hợp lệ hoặc quá 2 MB.",
+      });
+    }
+
+    let parsed;
+
+    try {
+      parsed = JSON.parse(bundle);
+    } catch {
+      return res.status(400).json({
+        success: false,
+        message: "Ghi chú phải là JSON hợp lệ.",
+      });
+    }
+
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Định dạng ghi chú không hợp lệ.",
+      });
+    }
+
+    if (!(await studentCanAnnotate(ids.documentId))) {
+      return res.status(403).json({
+        success: false,
+        message: "Tài liệu không còn quyền truy cập.",
+      });
+    }
+
+    await pool.query(
+      `INSERT INTO document_annotation_drafts
+         (user_id, document_id, annotations_json)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         annotations_json = VALUES(annotations_json),
+         updated_at = CURRENT_TIMESTAMP`,
+      [ids.userId, ids.documentId, bundle]
+    );
+
+    return res.json({
+      success: true,
+      message: "Đã lưu ghi chú cá nhân.",
+    });
+  } catch (error) {
+    console.error("[ANNOTATIONS PUT]", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Không lưu được ghi chú cá nhân.",
+    });
+  }
+}
+
+module.exports = {
+  getMyAnnotations,
+  putMyAnnotations,
+};

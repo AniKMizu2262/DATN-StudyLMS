@@ -346,6 +346,31 @@ router.get("/accessible", verifyToken, allRoles, async (req, res) => {
     });
   }
 });
+// DAY23 - GHI CHÚ PDF CÁ NHÂN
+const {
+  getMyAnnotations,
+  putMyAnnotations,
+} = require("../controllers/documentAnnotations.controller");
+
+router.get(
+  "/:id/annotations",
+  verifyToken,
+  authorizeRoles("STUDENT"),
+  getMyAnnotations
+);
+
+// text/plain để gửi nguyên bundle JSON,
+// tránh giới hạn express.json() mặc định 100 KB.
+router.put(
+  "/:id/annotations",
+  verifyToken,
+  authorizeRoles("STUDENT"),
+  express.text({
+    type: "text/plain",
+    limit: "2mb",
+  }),
+  putMyAnnotations
+);
 
 // ======================================================
 // CÁC ROUTE ĐỘNG - GIỮ NGUYÊN CONTROLLERS

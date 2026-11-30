@@ -14,12 +14,13 @@ import RoleDashboard from "./pages/RoleDashboard";
 import SubjectsPage from "./pages/SubjectsPage";
 import DocumentsPage from "./pages/DocumentsPage";
 import CourseMaterialsPage from "./pages/CourseMaterialsPage";
+import StudentLibraryPage from "./pages/StudentLibraryPage";
 import RagChat from "./components/RagChat";
 
 import "./App.css";
 
 // ======================================================
-// KDOCUMENT - DAY22
+// KDOCUMENT - DAY23
 // AUTHENTICATION + ROLE NAVIGATION
 // ======================================================
 
@@ -55,9 +56,7 @@ const loadSession = (): AuthSession | null => {
     const saved =
       sessionStorage.getItem(SESSION_KEY);
 
-    if (!saved) {
-      return null;
-    }
+    if (!saved) return null;
 
     const parsed: unknown = JSON.parse(saved);
 
@@ -92,15 +91,16 @@ const loadSession = (): AuthSession | null => {
 // ======================================================
 
 export default function App() {
-  // SESSION
   const [session, setSession] =
     useState<AuthSession | null>(loadSession);
 
-  // NAVIGATION
   const [activePage, setActivePage] =
     useState<AppPage>("dashboard");
 
-  // LOGIN FORM
+  // DAY23_AI_HANDOFF
+  const [aiInitialDocumentId, setAiInitialDocumentId] =
+    useState<number | null>(null);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] =
@@ -189,7 +189,7 @@ export default function App() {
   };
 
   // ====================================================
-  // QUYỀN TRUY CẬP GIAO DIỆN
+  // QUYỀN ĐIỀU HƯỚNG GIAO DIỆN
   // ====================================================
 
   const canUseAi =
@@ -203,63 +203,54 @@ export default function App() {
   const canManageCourseMaterials =
     session?.user.role === "TEACHER";
 
-  // ====================================================
-  // ĐIỀU HƯỚNG
-  // ====================================================
+  const canBrowseStudentLibrary =
+    session?.user.role === "STUDENT";
+
+  const isPageAllowed = (page: AppPage): boolean => {
+    if (page === "ai") {
+      return canUseAi;
+    }
+
+    if (
+      page === "documents" ||
+      page === "review"
+    ) {
+      return canManageDocuments;
+    }
+
+    if (page === "course-materials") {
+      return canManageCourseMaterials;
+    }
+
+    if (page === "student-library") {
+      return canBrowseStudentLibrary;
+    }
+
+    return true;
+  };
 
   const handleNavigate = (page: AppPage) => {
-    if (
-      page === "ai" &&
-      !canUseAi
-    ) {
-      return;
-    }
+    if (!isPageAllowed(page)) return;
 
-    if (
-      (
-        page === "documents" ||
-        page === "review"
-      ) &&
-      !canManageDocuments
-    ) {
-      return;
-    }
-
-    if (
-      page === "course-materials" &&
-      !canManageCourseMaterials
-    ) {
-      return;
+    
+    if (page === "ai") {
+      setAiInitialDocumentId(null);
     }
 
     setActivePage(page);
   };
 
   // ====================================================
-  // KHI ĐÃ ĐĂNG NHẬP
+  // GIAO DIỆN KHI ĐÃ ĐĂNG NHẬP
   // ====================================================
 
   if (session) {
-    const { user, token } = session;
+    const { token, user } = session;
 
     const currentPage: AppPage =
-      (
-        activePage === "ai" &&
-        !canUseAi
-      ) ||
-      (
-        (
-          activePage === "documents" ||
-          activePage === "review"
-        ) &&
-        !canManageDocuments
-      ) ||
-      (
-        activePage === "course-materials" &&
-        !canManageCourseMaterials
-      )
-        ? "dashboard"
-        : activePage;
+      isPageAllowed(activePage)
+        ? activePage
+        : "dashboard";
 
     return (
       <AppLayout
@@ -268,13 +259,11 @@ export default function App() {
         onNavigate={handleNavigate}
         onLogout={handleLogout}
       >
-        {/* TRỢ LÝ AI */}
-
-        {currentPage === "ai" &&
-        canUseAi ? (
-          <RagChat token={token} />
-
-        /* MÔN HỌC */
+        {currentPage === "ai" && canUseAi ? (
+          <RagChat
+            token={token}
+            initialDocumentId={aiInitialDocumentId}
+          />
 
         ) : currentPage === "subjects" ? (
           <SubjectsPage
@@ -282,23 +271,28 @@ export default function App() {
             role={user.role}
           />
 
-        /* DAY22 - HỌC LIỆU THEO MÔN */
+        ) : currentPage === "student-library" &&
+          canBrowseStudentLibrary ? (
+          <StudentLibraryPage
+            token={token}
+            role={user.role}
+            onOpenAssistant={(documentId) => {
+              setAiInitialDocumentId(documentId);
+              setActivePage("ai");
+            }}
+          />
 
-        ) : currentPage ===
-            "course-materials" &&
+        ) : currentPage === "course-materials" &&
           canManageCourseMaterials ? (
           <CourseMaterialsPage
             token={token}
             role={user.role}
           />
 
-        /* QUẢN LÝ TÀI LIỆU + KIỂM DUYỆT */
-
         ) : (
           currentPage === "documents" ||
           currentPage === "review"
-        ) &&
-          canManageDocuments ? (
+        ) && canManageDocuments ? (
           <DocumentsPage
             token={token}
             role={user.role}
@@ -308,8 +302,6 @@ export default function App() {
                 : "documents"
             }
           />
-
-        /* DASHBOARD */
 
         ) : (
           <RoleDashboard
@@ -327,7 +319,7 @@ export default function App() {
 
   return (
     <main className="login-page">
-      {/* GIỚI THIỆU KDOCUMENT */}
+      {/* GIỚI THIỆU */}
 
       <section className="login-intro">
         <div className="brand brand-light">
@@ -335,9 +327,7 @@ export default function App() {
             K
           </span>
 
-          <span>
-            Kdocument
-          </span>
+          <span>Kdocument</span>
         </div>
 
         <div className="intro-content">
@@ -383,18 +373,14 @@ export default function App() {
               K
             </span>
 
-            <strong>
-              Kdocument
-            </strong>
+            <strong>Kdocument</strong>
           </div>
 
           <span className="eyebrow">
             CHÀO MỪNG TRỞ LẠI
           </span>
 
-          <h2>
-            Đăng nhập
-          </h2>
+          <h2>Đăng nhập</h2>
 
           <p className="form-description">
             Sử dụng tài khoản Kdocument
@@ -441,9 +427,7 @@ export default function App() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) =>
-                    setPassword(
-                      event.target.value
-                    )
+                    setPassword(event.target.value)
                   }
                   required
                 />
@@ -453,7 +437,7 @@ export default function App() {
                   className="password-toggle"
                   onClick={() =>
                     setShowPassword(
-                      (current) => !current
+                      (value) => !value
                     )
                   }
                   aria-label={
@@ -469,7 +453,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* LỖI ĐĂNG NHẬP */}
+            {/* THÔNG BÁO LỖI */}
 
             {error && (
               <div

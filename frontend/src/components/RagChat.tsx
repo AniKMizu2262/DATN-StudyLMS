@@ -97,6 +97,8 @@ interface ChatTurn {
 
 interface RagChatProps {
   token: string;
+  // DAY23_AI_HANDOFF
+  initialDocumentId?: number | null;
 }
 
 interface PublicDocument {
@@ -250,6 +252,7 @@ const findLatestDocumentId = (
 
 export default function RagChat({
   token,
+  initialDocumentId = null,
 }: RagChatProps) {
   // ====================================================
   // [03.1] DOCUMENT SELECTOR
@@ -370,6 +373,29 @@ export default function RagChat({
     isHistoryLoading ||
     isSessionLoading ||
     sessionActionId !== null;
+
+  // DAY23_AI_HANDOFF
+  useEffect(() => {
+    if (
+      !Number.isSafeInteger(initialDocumentId) ||
+      initialDocumentId === null ||
+      initialDocumentId <= 0 ||
+      isHistoryLoading
+    ) {
+      return;
+    }
+
+    // Mở một cuộc hội thoại mới.
+    setActiveSessionId(null);
+    setTurns([]);
+    setQuestion("");
+    setFormError("");
+
+    // Chọn đúng tài liệu từ thư viện.
+    setDocumentId(String(initialDocumentId));
+
+    nextTurnId.current = 1;
+  }, [initialDocumentId, isHistoryLoading]);
 
   // ====================================================
   // [05] NHÓM TÀI LIỆU THEO MÔN
