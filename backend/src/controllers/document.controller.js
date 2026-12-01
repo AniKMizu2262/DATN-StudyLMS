@@ -657,15 +657,36 @@ const downloadDocument = async (req, res) => {
 
         // Không được sử dụng file_key bất kỳ để truy cập file hệ thống.
         // Chỉ chấp nhận tên file PDF hợp lệ do hệ thống lưu.
-        if (
-            typeof document.file_key !== "string" ||
-            !/^[a-zA-Z0-9_-]+\.pdf$/i.test(document.file_key)
-        ) {
-            return res.status(500).json({
-                success: false,
-                message: "Thông tin file tài liệu không hợp lệ"
-            });
-        }
+       
+// ======================================================
+// DAY26 - FIX FILE_KEY CÓ THƯ MỤC CON
+//
+// Cho phép:
+//   document.pdf
+//   test/admin-approval-001.pdf
+//   subjects/course-01/document.pdf
+//
+// Từ chối:
+//   ../secret.pdf
+//   test/../../secret.pdf
+//   C:\Windows\file.pdf
+//   /etc/passwd
+//
+// Không bỏ kiểm tra an toàn đường dẫn.
+// ======================================================
+
+if (
+    typeof document.file_key !== "string" ||
+    !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.pdf$/i.test(
+        document.file_key
+    )
+) {
+    return res.status(500).json({
+        success: false,
+        message: "Thông tin file tài liệu không hợp lệ"
+    });
+}
+
 
         const storagePath = path.resolve(
             __dirname,

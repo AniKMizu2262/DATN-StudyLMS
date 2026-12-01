@@ -1,0 +1,433 @@
+
+/* ======================================================
+   KDOCUMENT | DAY25 - ACCOUNT SETTINGS
+   Tất cả class có tiền tố as- để tránh đè CSS nơi khác.
+   ====================================================== */
+
+.as-page {
+  --as-purple: #7957bd;
+  --as-ink: #332b42;
+  --as-muted: #82788d;
+  --as-border: #e9e2f2;
+
+  max-width: 1050px;
+  margin: 0 auto;
+  display: grid;
+  gap: 18px;
+  color: var(--as-ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.as-page * {
+  box-sizing: border-box;
+}
+
+/* [01] Tiêu đề và thẻ */
+
+.as-heading h2 {
+  font-size: 24px;
+  font-weight: 800;
+  margin: 0 0 4px;
+  line-height: 1.3;
+}
+
+.as-heading p {
+  margin: 0;
+  color: var(--as-muted);
+  font-size: 13px;
+}
+
+.as-card {
+  min-width: 0;
+  padding: 22px;
+  background: #fff;
+  border: 1px solid var(--as-border);
+  border-radius: 15px;
+  box-shadow: 0 3px 18px rgba(55, 31, 93, 0.035);
+}
+
+.as-section-title {
+  margin-bottom: 18px;
+}
+
+.as-section-title h3 {
+  margin: 0 0 5px;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.3;
+}
+
+.as-section-title p {
+  margin: 0;
+  color: var(--as-muted);
+  font-size: 13px;
+}
+
+/* [02] Ảnh đại diện */
+
+.as-profile {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 19px;
+}
+
+.as-profile-avatar {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #f0e8fb;
+  color: #7957bd;
+  font-size: 32px;
+  font-weight: 800;
+}
+
+.as-profile-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.as-avatar-actions {
+  flex: 1 1 250px;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.as-file-input {
+  display: none;
+}
+
+/* [03] Nút bấm */
+
+.as-action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.as-button {
+  appearance: none;
+  min-height: 39px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.as-button-primary {
+  background: var(--as-purple);
+  color: #fff;
+}
+
+.as-button-light {
+  color: #6949a2;
+  background: #f3edfb;
+  border-color: #e6dcf2;
+}
+
+.as-button:hover:not(:disabled) {
+  filter: brightness(0.965);
+}
+
+.as-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.as-button .material-symbols-outlined {
+  font-size: 18px;
+}
+
+/* [04] Thông tin tài khoản */
+
+.as-hint {
+  margin: 0;
+  color: var(--as-muted);
+  font-size: 12px;
+}
+
+.as-details {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid var(--as-border);
+}
+
+.as-details > div {
+  min-width: 0;
+}
+
+.as-details span {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--as-muted);
+  font-size: 12px;
+}
+
+.as-details strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* [05] Form đổi mật khẩu và xác minh */
+
+.as-form {
+  display: grid;
+  gap: 15px;
+}
+
+.as-two-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.as-field {
+  display: grid;
+  gap: 6px;
+  color: #51445f;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.as-field input,
+.as-field textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid #dcd2eb;
+  border-radius: 9px;
+  outline: none;
+  background: #fff;
+  color: var(--as-ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.as-field textarea {
+  resize: vertical;
+  min-height: 82px;
+}
+
+.as-field input:focus,
+.as-field textarea:focus {
+  border-color: #9b7ad0;
+  box-shadow: 0 0 0 3px rgba(121, 87, 189, 0.11);
+}
+
+.as-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #61546c;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.as-checkbox input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--as-purple);
+}
+
+/* [06] Thông báo */
+
+.as-alert {
+  padding: 11px 13px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.as-alert-success {
+  color: #28734c;
+  background: #edf9f0;
+  border-color: #cce9d4;
+}
+
+.as-alert-error {
+  color: #a33a3a;
+  background: #fff2f2;
+  border-color: #f3d7d7;
+}
+
+.as-alert-info {
+  color: #6a4aa3;
+  background: #f4effc;
+  border-color: #e6d9f7;
+}
+
+.as-role-card strong {
+  color: #62449e;
+  font-size: 14px;
+}
+
+.as-role-card p {
+  margin: 5px 0 0;
+  color: var(--as-muted);
+  font-size: 13px;
+}
+
+.as-muted {
+  color: var(--as-muted);
+  font-size: 13px;
+}
+
+/* [07] Lịch sử xét duyệt cá nhân */
+
+.as-history-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.as-history-title h3 {
+  margin: 0;
+}
+
+.as-history-list {
+  display: grid;
+  gap: 11px;
+  margin-top: 15px;
+}
+
+.as-history-item {
+  padding: 14px;
+  border: 1px solid var(--as-border);
+  border-radius: 10px;
+}
+
+.as-history-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.as-history-top strong {
+  font-size: 13px;
+}
+
+.as-history-item p {
+  margin: 8px 0 0;
+  color: var(--as-muted);
+  font-size: 12px;
+}
+
+.as-status {
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.as-status-pending {
+  color: #875a24;
+  background: #fff1da;
+}
+
+.as-status-approved {
+  color: #26744c;
+  background: #e8f7ee;
+}
+
+.as-status-rejected {
+  color: #a23c46;
+  background: #ffeded;
+}
+
+.as-history-item .as-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 11px;
+}
+
+/* [08] Responsive */
+
+@media (max-width: 700px) {
+  .as-card {
+    padding: 17px;
+  }
+
+  .as-details {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .as-two-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 450px) {
+  .as-details {
+    grid-template-columns: 1fr;
+  }
+
+  .as-heading h2 {
+    font-size: 22px;
+  }
+}
+
+/* ======================================================
+   DAY25 - BỔ SUNG FORM ĐỔI TÊN VÀ KHÓA EMAIL
+   Không thay thế CSS gốc.
+   ====================================================== */
+
+.as-profile-identity {
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid var(--as-border, #e9e2f2);
+}
+
+.as-field input.as-locked-email,
+.as-field input.as-locked-email:focus {
+  background: #f5f3f8;
+  border-color: #e2ddea;
+  color: #776d83;
+  cursor: not-allowed;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.as-profile-identity .as-field {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.as-profile-identity .as-field input {
+  font-size: 14px;
+}
+
+.as-profile-identity .as-hint {
+  font-size: 12px;
+  line-height: 1.6;
+}

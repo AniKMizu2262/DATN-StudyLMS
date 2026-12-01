@@ -2,7 +2,10 @@
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
-
+const profileRouter = require("./routes/profile.routes");
+// DAY25 - XÁC MINH GIẢNG VIÊN
+const teacherVerificationRouter =
+  require("./routes/teacherVerification.routes");
 const pool = require("./config/database");
 
 const authRoutes = require("./routes/auth.routes");
@@ -145,7 +148,13 @@ app.use(
   "/api/chat",
   createChatRouter(verifyToken)
 );
-
+// DAY25 - HỒ SƠ VÀ XÉT DUYỆT GIẢNG VIÊN
+app.use(
+  "/api/teacher-verifications",
+  teacherVerificationRouter
+);
+// DAY25 - Ảnh đại diện và đổi mật khẩu.
+app.use("/api/profile", profileRouter);
 // ======================================================
 // KHỞI CHẠY SERVER
 // ======================================================

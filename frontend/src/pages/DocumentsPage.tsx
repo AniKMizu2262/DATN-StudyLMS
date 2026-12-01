@@ -217,19 +217,9 @@ export default function DocumentsPage({
     useState("");
 
   // ====================================================
-  // [06] STATE XỬ LÝ RAG
+  // [06] RAG TỰ ĐỘNG SAU KHI DUYỆT
   // ====================================================
 
-  const [processable, setProcessable] =
-    useState<DocumentItem[]>([]);
-
-  const [processSubjectId, setProcessSubjectId] =
-    useState("");
-
-  const [selectedDocumentId, setSelectedDocumentId] =
-    useState("");
-
-  // ====================================================
   // [07] STATE THƯ VIỆN TÀI LIỆU
   // ====================================================
 
@@ -324,8 +314,6 @@ export default function DocumentsPage({
         );
 
         setSubjectId("");
-        setProcessSubjectId("");
-        setSelectedDocumentId("");
       } catch (err) {
         if (!controller.signal.aborted) {
           setSubjectError(
@@ -378,20 +366,14 @@ export default function DocumentsPage({
       };
 
       try {
-        const [
-          waiting,
-          readyToProcess,
-          library,
-        ] = await Promise.all([
+        const [waiting, library] = await Promise.all([
           endpoint("/documents/pending"),
-          endpoint("/documents/processable"),
           endpoint("/documents/managed"),
         ]);
 
         if (controller.signal.aborted) return;
 
         setPending(waiting);
-        setProcessable(readyToProcess);
         setManaged(library);
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -414,31 +396,9 @@ export default function DocumentsPage({
   }, [canManage, token, reloadKey]);
 
   // ====================================================
-  // [11] TÀI LIỆU ĐỦ ĐIỀU KIỆN RAG
+  // [11] ĐÃ BỎ DROPDOWN RAG CŨ
   // ====================================================
 
-  const eligible = useMemo(
-    () =>
-      processable.filter(
-        (doc) =>
-          doc.review_status === "APPROVED" &&
-          doc.status === "PENDING" &&
-          (teacher
-            ? Boolean(processSubjectId) &&
-              String(doc.subject_id) ===
-                processSubjectId
-            : doc.subject_id === null)
-      ),
-    [processable, teacher, processSubjectId]
-  );
-
-  const selectedDocument = eligible.find(
-    (doc) =>
-      String(doc.document_id) ===
-      selectedDocumentId
-  );
-
-  // ====================================================
   // [12] LỌC THƯ VIỆN TÀI LIỆU
   // ====================================================
 
@@ -579,12 +539,6 @@ export default function DocumentsPage({
         fileInput.current.value = "";
       }
 
-      if (teacher) {
-        setProcessSubjectId(subjectId);
-      }
-
-      setSelectedDocumentId("");
-
       setNotice(
         `Đã upload ${result.data.title}. ` +
           "Tài liệu đang chờ duyệt."
@@ -603,7 +557,9 @@ export default function DocumentsPage({
   };
 
   // ====================================================
-  // [14] DUYỆT TÀI LIỆU
+  // [14] DAY26 - AUTO RAG CLEAN
+  // Duyệt thành công sẽ tự gọi /process.
+  // Nếu RAG lỗi, trạng thái APPROVED vẫn giữ nguyên.
   // ====================================================
 
   const approve = async (id: number) => {
@@ -614,57 +570,52 @@ export default function DocumentsPage({
     setNotice("");
 
     try {
-      const result =
-        await apiRequest<ApiResponse>(
-          `/documents/${id}/approve`,
-          {
-            method: "PATCH",
-            token,
-          }
-        );
+      const result = await apiRequest<ApiResponse>(
+        `/documents/${id}/approve`,
+        { method: "PATCH", token }
+      );
 
       if (!result.success) {
         throw new Error(
-          result.message ||
-            "Không duyệt được tài liệu."
+          result.message || "Không duyệt được tài liệu."
         );
       }
 
+      // Đã duyệt thành công trong MySQL.
       setApprovedIds((old) => [
         ...new Set([...old, id]),
       ]);
+
+      // Xóa khỏi danh sách chờ duyệt.
+      setPending((list) =>
+        list.filter((doc) => doc.document_id !== id)
+      );
+
+      // Cập nhật trạng thái tạm trong Thư viện.
+      setManaged((list) =>
+        list.map((doc) =>
+          doc.document_id === id
+            ? {
+                ...doc,
+                review_status: "APPROVED",
+                status: "PENDING",
+              }
+            : doc
+        )
+      );
 
       setRejectingId(null);
       setRejectionReason("");
       setIsCustomReason(false);
       setRejectionError("");
 
-      const item = pending.find(
-        (doc) => doc.document_id === id
-      );
-
-      if (
-        teacher &&
-        item?.subject_id != null
-      ) {
-        setProcessSubjectId(
-          String(item.subject_id)
-        );
-      } else if (
-        teacher &&
-        lastUpload?.document_id === id
-      ) {
-        setProcessSubjectId(subjectId);
-      }
-
-      setSelectedDocumentId(String(id));
-
       setNotice(
-        `Đã duyệt tài liệu #${id}. ` +
-          "Có thể xử lý RAG."
+        `Đã duyệt #${id}, đang tự xử lý RAG...`
       );
 
-      refresh();
+      // Tự xử lý, không yêu cầu bấm nút thứ hai.
+      await process(id, true);
+
     } catch (err) {
       setError(
         err instanceof Error
@@ -673,6 +624,7 @@ export default function DocumentsPage({
       );
     } finally {
       setBusyId(null);
+      refresh();
     }
   };
 
@@ -766,18 +718,6 @@ export default function DocumentsPage({
         )
       );
 
-      setProcessable((current) =>
-        current.filter(
-          (doc) => doc.document_id !== id
-        )
-      );
-
-      if (
-        selectedDocumentId === String(id)
-      ) {
-        setSelectedDocumentId("");
-      }
-
       setManaged((current) =>
         current.map((doc) =>
           doc.document_id === id
@@ -823,8 +763,11 @@ export default function DocumentsPage({
   // [16] XỬ LÝ RAG + DOCLING
   // ====================================================
 
-  const process = async (id: number) => {
-    if (!validId(id) || busy) return;
+  const process = async (
+    id: number,
+    fromApprove = false
+  ) => {
+    if (!validId(id) || (busy && !fromApprove)) return;
 
     setBusyId(id);
     setError("");
@@ -856,8 +799,6 @@ export default function DocumentsPage({
         ...new Set([...old, id]),
       ]);
 
-      setSelectedDocumentId("");
-
       setNotice(
         `Tài liệu #${id}: READY. ` +
           (result.data.preview_status ===
@@ -869,10 +810,11 @@ export default function DocumentsPage({
       refresh();
     } catch (err) {
       setError(
+        `Tài liệu #${id} đã duyệt nhưng RAG chưa READY: ` +
         (err instanceof Error
           ? err.message
           : "Lỗi xử lý RAG.") +
-          " Nếu request bị ngắt, hãy kiểm tra trạng thái trước khi thử lại."
+        ". Kiểm tra Thư viện và thử xử lý lại."
       );
     } finally {
       setBusyId(null);
@@ -957,15 +899,53 @@ export default function DocumentsPage({
         120000
       );
     } catch (err) {
-      if (tab && !tab.closed) {
-        tab.close();
-      }
+      // DAY26 - PDF TAB STAYS OPEN
+      // Không tự đóng tab khi API tải PDF thất bại.
 
-      setError(
+      const message =
         err instanceof Error
           ? err.message
-          : "Không mở được PDF."
+          : "Không mở được PDF.";
+
+      console.error(`[PDF #${id}]`, err);
+
+      // Hiển thị lỗi ở trang Kdocument.
+      setError(
+        `Không mở được PDF #${id}: ${message}`
       );
+
+      // Giữ tab mở để người dùng biết nguyên nhân.
+      if (tab && !tab.closed) {
+        try {
+          tab.document.title =
+            "Kdocument - Không mở được PDF";
+
+          tab.document.body.style.fontFamily =
+            "Arial, sans-serif";
+
+          tab.document.body.style.padding =
+            "24px";
+
+          tab.document.body.style.lineHeight =
+            "1.6";
+
+          tab.document.body.style.color =
+            "#332b42";
+
+          tab.document.body.style.whiteSpace =
+            "pre-wrap";
+
+          tab.document.body.textContent =
+            `Kdocument không tải được PDF #${id}.\\n\\n` +
+            `${message}\\n\\n` +
+            "Kiểm tra backend hoặc quyền truy cập " +
+            "rồi thử lại.";
+
+        } catch {
+          // Nếu tab đổi URL, lỗi vẫn hiện
+          // tại trang Kdocument.
+        }
+      }
     } finally {
       setOpeningPdfId(null);
     }
@@ -1008,8 +988,8 @@ export default function DocumentsPage({
           </h2>
 
           <p>
-            Upload PDF, kiểm duyệt, xử lý RAG
-            và xem lại thư viện tài liệu.
+            Upload, duyệt và tự xử lý RAG;
+            xem kết quả tại Thư viện.
           </p>
         </div>
 
@@ -1079,7 +1059,7 @@ export default function DocumentsPage({
 
           <p className="kd-documents__hint">
             Upload mới tạo tài liệu PENDING,
-            cần duyệt trước khi xử lý RAG.
+            sau khi duyệt hệ thống tự xử lý RAG.
           </p>
 
           <form
@@ -1273,26 +1253,6 @@ export default function DocumentsPage({
                     }
                   >
                     Duyệt tài liệu này
-                  </button>
-                )}
-
-              {approvedIds.includes(
-                lastUpload.document_id
-              ) &&
-                !processedIds.includes(
-                  lastUpload.document_id
-                ) && (
-                  <button
-                    type="button"
-                    className="kd-documents__primary"
-                    disabled={busy}
-                    onClick={() =>
-                      void process(
-                        lastUpload.document_id
-                      )
-                    }
-                  >
-                    Xử lý RAG &amp; Docling
                   </button>
                 )}
 
@@ -1665,18 +1625,6 @@ export default function DocumentsPage({
                       </>
                     )}
 
-                    {approved && (
-                      <button
-                        type="button"
-                        className="kd-documents__primary"
-                        disabled={busy}
-                        onClick={() =>
-                          void process(id)
-                        }
-                      >
-                        Xử lý RAG
-                      </button>
-                    )}
                   </div>
                 </article>
               );
@@ -1910,7 +1858,9 @@ export default function DocumentsPage({
                   </button>
 
                   {doc.review_status === "APPROVED" &&
-                    doc.status === "PENDING" && (
+                    ["PENDING", "FAILED"].includes(
+                      doc.status
+                    ) && (
                       <button
                         type="button"
                         className="kd-documents__primary"
@@ -1921,7 +1871,9 @@ export default function DocumentsPage({
                           )
                         }
                       >
-                        Xử lý RAG
+                        {busyId === doc.document_id
+                          ? "Đang xử lý RAG..."
+                          : "Thử xử lý RAG"}
                       </button>
                     )}
                 </div>
@@ -1931,144 +1883,7 @@ export default function DocumentsPage({
         )}
       </div>
 
-      {/* ============================================== */}
-      {/* [23] CHỌN MÔN -> TÀI LIỆU -> RAG */}
-      {/* ============================================== */}
-
-      <div className="kd-documents__panel">
-        <h3>
-          <span className="material-symbols-outlined">
-            neurology
-          </span>
-          Xử lý tài liệu đã duyệt
-        </h3>
-
-        <p className="kd-documents__hint">
-          Chọn môn học và tên tài liệu đã duyệt,
-          chưa xử lý RAG.
-        </p>
-
-        <form
-          className="kd-documents__form"
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            if (selectedDocument) {
-              void process(
-                selectedDocument.document_id
-              );
-            }
-          }}
-        >
-          <label className="kd-documents__field">
-            <span>
-              {teacher
-                ? "Môn học phụ trách"
-                : "Phạm vi tài liệu"}
-            </span>
-
-            {teacher ? (
-              <select
-                value={processSubjectId}
-                required
-                disabled={busy || loading}
-                onChange={(event) => {
-                  setProcessSubjectId(
-                    event.target.value
-                  );
-
-                  setSelectedDocumentId("");
-                }}
-              >
-                <option value="">
-                  Chọn môn học...
-                </option>
-
-                {subjects.map((subject) => (
-                  <option
-                    key={subject.subject_id}
-                    value={subject.subject_id}
-                  >
-                    {subject.subject_code}
-                    {" · "}
-                    {subject.subject_name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <select
-                disabled
-                value="shared"
-              >
-                <option value="shared">
-                  Tài liệu dùng chung (Admin)
-                </option>
-              </select>
-            )}
-          </label>
-
-          <label className="kd-documents__field">
-            <span>
-              Tài liệu đã duyệt, chưa xử lý *
-            </span>
-
-            <select
-              value={selectedDocumentId}
-              required
-              disabled={
-                busy ||
-                loading ||
-                eligible.length === 0
-              }
-              onChange={(event) =>
-                setSelectedDocumentId(
-                  event.target.value
-                )
-              }
-            >
-              <option value="">
-                {loading
-                  ? "Đang tải..."
-                  : eligible.length
-                    ? "Chọn tài liệu theo tên..."
-                    : "Không có tài liệu đủ điều kiện"}
-              </option>
-
-              {eligible.map((doc) => (
-                <option
-                  key={doc.document_id}
-                  value={doc.document_id}
-                >
-                  {doc.title}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <div className="kd-documents__actions">
-            <button
-              type="submit"
-              className="kd-documents__primary"
-              disabled={
-                busy || !selectedDocument
-              }
-            >
-              <span className="material-symbols-outlined">
-                neurology
-              </span>
-
-              {busyId !== null
-                ? "Đang xử lý RAG & Docling..."
-                : "Xử lý tài liệu"}
-            </button>
-          </div>
-        </form>
-
-        <p className="kd-documents__hint">
-          Tài liệu READY biến mất khỏi danh sách
-          chờ RAG nhưng vẫn có trong Thư viện tài liệu.
-        </p>
-      </div>
+      {/* DAY26: Auto RAG, thử lại trong Thư viện. */}
     </section>
   );
 }
