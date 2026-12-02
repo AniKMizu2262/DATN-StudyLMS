@@ -601,6 +601,10 @@ export default function App() {
           <RoleDashboard
             user={user}
             onNavigate={handleNavigate}
+            onOpenAssistant={canUseAi ? (documentId) => {
+              setAiInitialDocumentId(documentId);
+              setActivePage("ai");
+            } : undefined}
           />
         )}
       </AppLayout>

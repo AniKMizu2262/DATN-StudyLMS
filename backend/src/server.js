@@ -1,39 +1,70 @@
 
+"use strict";
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
-const profileRouter = require("./routes/profile.routes");
-// DAY25 - XÁC MINH GIẢNG VIÊN
-const teacherVerificationRouter =
-  require("./routes/teacherVerification.routes");
+
 const pool = require("./config/database");
 
+// ======================================================
+// IMPORT ROUTERS
+// ======================================================
+
 const authRoutes = require("./routes/auth.routes");
-// DAY24 - ĐĂNG KÝ CÔNG KHAI
-const publicRegisterRouter =
-  require("./routes/publicRegister.routes");
+
+const publicRegisterRouter = require(
+  "./routes/publicRegister.routes"
+);
+
+const passwordResetRouter = require(
+  "./routes/passwordReset.routes"
+);
+
 const subjectRoutes = require("./routes/subject.routes");
-const documentRoutes = require("./routes/document.routes");
+
+const documentRoutes = require(
+  "./routes/document.routes"
+);
+
+// Day27 - Quản lý lớp học và mã mời
+const classRoutes = require("./routes/class.routes");
 
 const adminUsersRouter = require(
   "./routes/adminUsers.routes"
 );
 
+const teacherVerificationRouter = require(
+  "./routes/teacherVerification.routes"
+);
+
+const profileRouter = require("./routes/profile.routes");
+
 const createRagRouter = require("./routes/rag.routes");
+
 const createChatRouter = require("./routes/chat.routes");
 
-const verifyToken = require("./middleware/auth.middleware");
+// ======================================================
+// IMPORT MIDDLEWARE
+// ======================================================
+
+const verifyToken = require(
+  "./middleware/auth.middleware"
+);
 
 const freshAccountGuard = require(
   "./middleware/freshAccount.middleware"
 );
-const passwordResetRouter =
-  require("./routes/passwordReset.routes");
+
+// ======================================================
+// INITIALIZE EXPRESS
+// ======================================================
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 // ======================================================
-// MIDDLEWARE
+// GLOBAL MIDDLEWARE
 // ======================================================
 
 app.use(cors());
@@ -75,20 +106,13 @@ app.get("/api/health/db", async (_req, res) => {
 });
 
 // ======================================================
-// DAY24 - KIỂM TRA JWT VỚI DATABASE
+// ACCOUNT SECURITY
 // ======================================================
 
-// Chặn token của tài khoản đã khóa
-// hoặc token mang vai trò cũ.
+// Chặn JWT của tài khoản bị khóa hoặc đổi quyền.
 app.use("/api", freshAccountGuard);
 
-// ======================================================
-// DAY24 - CHẶN ĐĂNG NHẬP TÀI KHOẢN ĐÃ KHÓA
-// ======================================================
-
-// Thực hiện trước login controller hiện tại.
-// Không can thiệp vào xác minh mật khẩu.
-
+// Kiểm tra tài khoản trước khi cho phép đăng nhập.
 app.post("/api/auth/login", async (req, res, next) => {
   try {
     const email =
@@ -117,24 +141,31 @@ app.post("/api/auth/login", async (req, res, next) => {
       }
     }
 
-    next();
+    return next();
   } catch (error) {
-    next(error);
+    return next(error);
   }
 });
 
 // ======================================================
-// ĐĂNG KÝ CÁC NHÓM API
+// API ROUTES
 // ======================================================
-// DAY24 - ĐĂNG KÝ SINH VIÊN
+
+// Đăng ký, đăng nhập và khôi phục mật khẩu
 app.use("/api/auth", publicRegisterRouter);
-// DAY24 - QUÊN MẬT KHẨU BẰNG EMAIL OTP
 app.use("/api/auth", passwordResetRouter);
 app.use("/api/auth", authRoutes);
+
+// Quản lý môn học
 app.use("/api/subjects", subjectRoutes);
+
+// Quản lý lớp học - Day27
+app.use("/api/classes", classRoutes);
+
+// Quản lý tài liệu
 app.use("/api/documents", documentRoutes);
 
-// DAY24 - CRUD tài khoản
+// Quản lý tài khoản
 app.use("/api/admin/users", adminUsersRouter);
 
 // RAG
@@ -148,15 +179,18 @@ app.use(
   "/api/chat",
   createChatRouter(verifyToken)
 );
-// DAY25 - HỒ SƠ VÀ XÉT DUYỆT GIẢNG VIÊN
+
+// Xét duyệt giảng viên
 app.use(
   "/api/teacher-verifications",
   teacherVerificationRouter
 );
-// DAY25 - Ảnh đại diện và đổi mật khẩu.
+
+// Hồ sơ, ảnh đại diện và đổi mật khẩu
 app.use("/api/profile", profileRouter);
+
 // ======================================================
-// KHỞI CHẠY SERVER
+// START SERVER
 // ======================================================
 
 app.listen(PORT, () => {

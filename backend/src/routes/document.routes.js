@@ -355,7 +355,7 @@ const {
 router.get(
   "/:id/annotations",
   verifyToken,
-  authorizeRoles("STUDENT"),
+  authorizeRoles("STUDENT", "TEACHER", "ADMIN"),
   getMyAnnotations
 );
 
@@ -364,7 +364,7 @@ router.get(
 router.put(
   "/:id/annotations",
   verifyToken,
-  authorizeRoles("STUDENT"),
+  authorizeRoles("STUDENT", "TEACHER", "ADMIN"),
   express.text({
     type: "text/plain",
     limit: "2mb",

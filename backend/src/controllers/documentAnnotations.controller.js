@@ -43,10 +43,10 @@ async function studentCanAnnotate(documentId) {
 // GET /api/documents/:id/annotations
 async function getMyAnnotations(req, res) {
   try {
-    if (req.user?.role !== "STUDENT") {
+    if (!["STUDENT", "TEACHER", "ADMIN"].includes(req.user?.role)) {
       return res.status(403).json({
         success: false,
-        message: "Chỉ sinh viên được dùng ghi chú cá nhân.",
+        message: "Bạn không có quyền dùng ghi chú cá nhân.",
       });
     }
 
@@ -95,10 +95,10 @@ async function getMyAnnotations(req, res) {
 // PUT /api/documents/:id/annotations
 async function putMyAnnotations(req, res) {
   try {
-    if (req.user?.role !== "STUDENT") {
+    if (!["STUDENT", "TEACHER", "ADMIN"].includes(req.user?.role)) {
       return res.status(403).json({
         success: false,
-        message: "Chỉ sinh viên được lưu ghi chú cá nhân.",
+        message: "Bạn không có quyền lưu ghi chú cá nhân.",
       });
     }
 
