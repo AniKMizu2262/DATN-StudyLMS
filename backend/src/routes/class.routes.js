@@ -34,7 +34,8 @@ const router = express.Router();
 
 router.use(verifyToken);
 
-// ======================================================
+router.use(verifyToken);
+router.use("/:id/assignments", require("./classAssignments.routes"));// ======================================================
 // GIỚI HẠN THỬ MÃ MỜI
 // ======================================================
 

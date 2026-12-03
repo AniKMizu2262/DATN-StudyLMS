@@ -1,0 +1,40 @@
+/* Day28 — assignment management, scoped to the classroom tab. */
+.kd-assignments .kd-assignments__heading { margin-bottom: 0; align-items: center; flex-wrap: wrap; }
+.kd-assignments .kd-assignments__heading h3, .kd-assignments .kd-assignments__form h3 { margin: 0 0 6px; color: #372a48; }
+.kd-assignments .kd-assignments__actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kd-assignments .kd-assignments__form { margin: 0; }
+.kd-assignments .kd-assignments__form textarea { resize: vertical; min-height: 120px; }
+.kd-assignments .kd-assignments__summary { display: flex; gap: 8px; flex-wrap: wrap; }
+.kd-assignments .kd-assignments__filter { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #e9e1f8; background: #fff; border-radius: 10px; padding: 9px 12px; color: #63566f; font: inherit; font-size: 13px; cursor: pointer; }
+.kd-assignments .kd-assignments__filter.is-active { background: #f4effc; border-color: #7957bd; color: #6845a8; }
+.kd-assignments .kd-assignments__search { display: grid; gap: 6px; font-size: 13px; color: #564666; font-weight: 650; }
+.kd-assignments .kd-assignments__search input { width: 100%; border: 1px solid #dcd5e8; border-radius: 10px; padding: 11px 12px; background: white; color: #372a48; font: inherit; outline-color: #7957bd; }
+.kd-assignments .kd-assignments__list { display: grid; gap: 10px; }
+.kd-assignments .kd-assignments__card { display: grid; gap: 12px; padding: 16px; background: #faf9fd; border: 1px solid #eee9f4; border-radius: 14px; min-width: 0; }
+.kd-assignments .kd-assignments__card-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.kd-assignments .kd-assignments__icon { font-size: 25px; color: #7957bd; }
+.kd-assignments .kd-assignments__info { flex: 1 1 180px; min-width: 0; display: grid; gap: 5px; overflow-wrap: anywhere; color: #372a48; }
+.kd-assignments .kd-assignments__info small, .kd-assignments .kd-assignments__details small { color: #746c82; font-size: 12px; }
+.kd-assignments .kd-assignments__status { border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.kd-assignments .kd-assignments__status--draft { background: #fff2d9; color: #8b5400; }
+.kd-assignments .kd-assignments__status--published { background: #e7f5eb; color: #176946; }
+.kd-assignments .kd-assignments__status--closed { background: #eeedf1; color: #5c5367; }
+.kd-assignments .kd-assignments__details { padding: 12px; border: 1px solid #eee9f4; border-radius: 10px; background: #fff; font-size: 13px; color: #372a48; overflow-wrap: anywhere; }
+.kd-assignments .kd-assignments__details p { margin: 8px 0; white-space: pre-wrap; line-height: 1.65; }
+.kd-assignments .kd-assignments__card-actions { justify-content: flex-end; }
+.kd-assignments .kd-assignments__danger { background: #fff1f1; color: #a02b37; border-color: #f4ccd0; }
+.kd-assignments .kd-assignments__danger:hover:not(:disabled) { background: #fbe1e3; }
+@media (max-width: 600px) { .kd-assignments .kd-assignments__card-actions { justify-content: flex-start; } }
+
+/* Day28 — attachment and reopen controls. */
+.kd-assignments .kd-assignments__attachment { display: grid; gap: 10px; padding: 12px; border: 1px dashed #d8c9ef; border-radius: 12px; background: #f9f6ff; color: #372a48; font-size: 13px; }
+.kd-assignments .kd-assignments__attachment > strong { display: flex; align-items: center; gap: 6px; }
+.kd-assignments .kd-assignments__attachment > strong .material-symbols-outlined { color: #7957bd; font-size: 20px; }
+.kd-assignments .kd-assignments__attachment small { color: #746c82; overflow-wrap: anywhere; }
+.kd-assignments .kd-assignments__attachment label { display: grid; gap: 6px; }
+.kd-assignments .kd-assignments__attachment input[type="file"] { max-width: 100%; font-size: 13px; }
+.kd-assignments .kd-assignments__attachment input[type="file"]::file-selector-button { border: 1px solid #d8c9ef; border-radius: 8px; padding: 8px 12px; background: #fff; color: #6845a8; cursor: pointer; margin-right: 10px; }
+.kd-assignments .kd-assignments__file { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 11px; border: 1px solid #eae1f9; border-radius: 10px; background: #fff; font-size: 13px; color: #563a80; overflow-wrap: anywhere; min-width: 0; }
+.kd-assignments .kd-assignments__file > span:not(.material-symbols-outlined) { flex: 1 1 160px; min-width: 0; }
+.kd-assignments .kd-assignments__attachment .kd-assignments__checkbox { display: flex; align-items: center; gap: 6px; }
+.kd-assignments .kd-assignments__checkbox input[type="checkbox"] { width: auto; }

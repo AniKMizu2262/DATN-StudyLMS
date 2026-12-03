@@ -7,6 +7,7 @@ import {
 
 import { createPortal } from "react-dom";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
+import ClassAssignmentsPanel from "./ClassAssignmentsPanel";
 import type { AppPage } from "../components/layout/AppLayout";
 
 import "./RoleDashboard.css";
@@ -1244,15 +1245,21 @@ export default function RoleDashboard({
               {/* TAB BÀI TẬP */}
 
               {activeTab === "assignments" && (
-                <div className="kd-classroom__panel">
-                  <h3>Bài tập & Ôn tập</h3>
-
-                  <p className="kd-classroom__empty">
-                    Lớp học đã sẵn sàng. Chức năng giao bài,
-                    nộp bài và ôn tập sẽ được kết nối sau
-                    khi hoàn thành luồng lớp học và mã mời.
-                  </p>
-                </div>
+                isManager ? (
+                  <ClassAssignmentsPanel
+                    key={`${user.user_id}:${classDetail.class_id}`}
+                    token={token}
+                    classId={classDetail.class_id}
+                    archived={classDetail.status === "ARCHIVED"}
+                  />
+                ) : (
+                  <div className="kd-classroom__panel">
+                    <h3>Bài tập & Ôn tập</h3>
+                    <p className="kd-classroom__empty">
+                      Chức năng xem và nộp bài của sinh viên đang được hoàn thiện.
+                    </p>
+                  </div>
+                )
               )}
 
               {/* TAB THÀNH VIÊN */}
