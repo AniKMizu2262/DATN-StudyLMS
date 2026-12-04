@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./ClassAssignmentsPanel.css";
+import { TeacherGradingPanel } from "./ClassSubmissionPanels";
 
 type Status = "DRAFT" | "PUBLISHED" | "CLOSED";
 type Assignment = {
@@ -53,6 +54,8 @@ async function request<T>(endpoint: string, token: string, options: RequestInit 
 export default function ClassAssignmentsPanel({ token, classId, archived }: Props) {
   const endpoint = `/classes/${classId}/assignments`;
   const [items, setItems] = useState<Assignment[]>([]);
+  const [gradingId, setGradingId] = useState<number | null>(null);
+  const [gradingBusy, setGradingBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -85,7 +88,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
     (filter === "ALL" || item.status === filter) &&
     item.title.toLocaleLowerCase("vi").includes(query.trim().toLocaleLowerCase("vi"))
   ), [items, filter, query]);
-  const locked = loading || busy;
+  const locked = loading || busy || gradingBusy;
   const canWrite = !archived && !locked;
   const cancel = () => { setEditing(null); setDraft(emptyDraft()); setAttachment(null); setRemoveAttachment(false); };
   const existingAttachment = items.find(item => item.assignment_id === editing)?.attachment_name;
@@ -93,6 +96,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
   function start(item?: Assignment) {
     if (!canWrite || item?.status === "CLOSED") return;
     setError(""); setNotice("");
+    setGradingId(null);
     cancelReopen(); setAttachment(null); setRemoveAttachment(false);
     setEditing(item ? item.assignment_id : "NEW");
     setDraft(item ? { title: item.title, instructions: item.instructions || "", due: localInput(item.due_at), score: String(item.max_score) } : emptyDraft());
@@ -190,7 +194,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
       <div className="kd-classroom__heading kd-assignments__heading">
         <div><h3>Bài tập & Ôn tập</h3><p>Quản lý đề bài, hạn nộp và trạng thái công bố của lớp.</p></div>
         <div className="kd-assignments__actions">
-          <button type="button" className={quiet} disabled={locked} onClick={() => setReload(n => n + 1)}><span className="material-symbols-outlined">refresh</span>Làm mới</button>
+          <button type="button" className={quiet} disabled={locked} onClick={() => { setGradingId(null); setReload(n => n + 1); }}><span className="material-symbols-outlined">refresh</span>Làm mới</button>
           {!archived && <button type="button" className={primary} disabled={!canWrite || editing !== null} onClick={() => start()}><span className="material-symbols-outlined">add</span>Tạo bài tập</button>}
         </div>
       </div>
@@ -226,12 +230,12 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
       )}
       <div className="kd-assignments__summary">
         {(["ALL", "DRAFT", "PUBLISHED", "CLOSED"] as const).map(status => (
-          <button type="button" key={status} className={`kd-assignments__filter${filter === status ? " is-active" : ""}`} aria-pressed={filter === status} onClick={() => setFilter(status)}>
+          <button type="button" key={status} className={`kd-assignments__filter${filter === status ? " is-active" : ""}`} aria-pressed={filter === status} disabled={gradingBusy} onClick={() => { setGradingId(null); setFilter(status); }}>
             {status === "ALL" ? "Tất cả" : labels[status]} <strong>{status === "ALL" ? items.length : items.filter(item => item.status === status).length}</strong>
           </button>
         ))}
       </div>
-      <label className="kd-assignments__search">Tìm bài tập<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Nhập tên bài tập..." /></label>
+      <label className="kd-assignments__search">Tìm bài tập<input type="search" value={query} disabled={gradingBusy} onChange={event => { setGradingId(null); setQuery(event.target.value); }} placeholder="Nhập tên bài tập..." /></label>
       {loading ? <p className="kd-classroom__empty">Đang tải bài tập...</p> : visible.length === 0 ? <p className="kd-classroom__empty">{error && items.length === 0 ? "Chưa tải được danh sách bài tập." : "Không có bài tập phù hợp."}</p> : (
         <div className="kd-assignments__list">
           {visible.map(item => (
@@ -250,6 +254,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
                 <div className="kd-assignments__actions"><button type="button" className={primary} disabled={!canWrite || (!noDeadline && !reopenDue)} onClick={() => confirmReopen(item)}>Mở lại bài</button><button type="button" className={quiet} disabled={locked} onClick={cancelReopen}>Hủy</button></div>
               </div>}
               <div className="kd-assignments__actions kd-assignments__card-actions">
+                {item.status !== "DRAFT" && <button type="button" className={primary} disabled={locked || editing !== null} aria-expanded={gradingId === item.assignment_id} onClick={() => setGradingId(old => old === item.assignment_id ? null : item.assignment_id)}>{gradingId === item.assignment_id ? "Đóng danh sách bài nộp" : "Bài nộp & Chấm điểm"}</button>}
                 <button type="button" className={quiet} aria-expanded={expanded === item.assignment_id} onClick={() => setExpanded(previous => previous === item.assignment_id ? null : item.assignment_id)}>{expanded === item.assignment_id ? "Thu gọn" : "Chi tiết"}</button>
                 {!archived && item.status !== "CLOSED" && <button type="button" className={quiet} disabled={!canWrite || editing !== null} onClick={() => start(item)}>Chỉnh sửa</button>}
                 {!archived && item.status === "DRAFT" && <>
@@ -259,6 +264,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
                 {!archived && item.status === "PUBLISHED" && <button type="button" className={quiet} disabled={!canWrite || editing !== null} onClick={() => void changeStatus(item, "CLOSED")}>Đóng bài</button>}
                 {!archived && item.status === "CLOSED" && reopenId !== item.assignment_id && <button type="button" className={primary} disabled={!canWrite || editing !== null} onClick={() => reopen(item)}>Mở lại bài</button>}
               </div>
+              {item.status !== "DRAFT" && gradingId === item.assignment_id && <TeacherGradingPanel key={item.assignment_id} token={token} classId={classId} assignmentId={item.assignment_id} maxScore={Number(item.max_score)} archived={archived} disabled={busy || loading || editing !== null} onBusy={setGradingBusy} />}
             </article>
           ))}
         </div>

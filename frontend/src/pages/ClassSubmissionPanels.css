@@ -1,0 +1,19 @@
+/* Day29 — scoped to assignment submissions and grading. */
+.kd-submissions__detail, .kd-submissions__grading, .kd-submissions__result, .kd-submissions__download { display:grid; gap:12px; min-width:0; }
+.kd-submissions__grading { border:1px solid #e4d9f4; border-radius:12px; background:#f9f6ff; padding:14px; }
+.kd-submissions__row { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:10px; }
+.kd-submissions__row h3 { margin:0; color:#372a48; }
+.kd-submissions__row small, .kd-submissions__result small { color:#746c82; font-size:12px; }
+.kd-submissions__result, .kd-submissions__member { background:#fff; border:1px solid #eee9f4; border-radius:12px; padding:12px; color:#372a48; }
+.kd-submissions__member { display:grid; gap:12px; min-width:0; }
+.kd-submissions__text { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; margin:0; font-size:13px; }
+.kd-submissions__grade-result { display:grid; gap:8px; border:1px solid #d4e8d9; background:#edf8f0; color:#22633c; border-radius:10px; padding:12px; }
+.kd-submissions__grade-result > strong { font-size:20px; }
+.kd-submissions__score { color:#176946; font-size:16px; white-space:nowrap; }
+.kd-submissions__badge { font-weight:700; font-size:12px; border-radius:20px; padding:5px 10px; white-space:nowrap; }
+.kd-submissions__badge--todo { color:#8b5400; background:#fff2d9; }
+.kd-submissions__badge--submitted { color:#254e88; background:#eaf1ff; }
+.kd-submissions__badge--graded { color:#176946; background:#e7f5eb; }
+.kd-submissions__form { margin:0; min-width:0; }
+.kd-submissions__form h3 { margin:0; }
+.kd-submissions__form textarea { resize:vertical; }

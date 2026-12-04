@@ -8,6 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
 import ClassAssignmentsPanel from "./ClassAssignmentsPanel";
+import { StudentAssignmentsPanel } from "./ClassSubmissionPanels";
 import type { AppPage } from "../components/layout/AppLayout";
 
 import "./RoleDashboard.css";
@@ -1253,12 +1254,12 @@ export default function RoleDashboard({
                     archived={classDetail.status === "ARCHIVED"}
                   />
                 ) : (
-                  <div className="kd-classroom__panel">
-                    <h3>Bài tập & Ôn tập</h3>
-                    <p className="kd-classroom__empty">
-                      Chức năng xem và nộp bài của sinh viên đang được hoàn thiện.
-                    </p>
-                  </div>
+                  <StudentAssignmentsPanel
+                    key={`${user.user_id}:${classDetail.class_id}`}
+                    token={token}
+                    classId={classDetail.class_id}
+                    archived={classDetail.status === "ARCHIVED"}
+                  />
                 )
               )}
 

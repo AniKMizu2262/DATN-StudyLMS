@@ -51,6 +51,51 @@ async function checkAccess(db, classId, user, write = false) {
   return classroom;
 }
 
+// STUDENT may read enrolled classes, but cannot manage assignments.
+// Mutation paths lock the class and enrollment in the same order as Day28.
+async function checkReadAccess(db, classId, user, write = false) {
+  if (user?.role !== "STUDENT") return checkAccess(db, classId, user, write);
+  const [classes] = await db.query(
+    `SELECT class_id, subject_id, status FROM classes WHERE class_id = ?${write ? " FOR UPDATE" : ""}`, [classId]);
+  if (!classes.length) fail(404, "Không tìm thấy lớp học.");
+  const [enrolled] = await db.query(`SELECT 1 FROM class_enrollments WHERE class_id = ? AND student_id = ?${write ? " FOR UPDATE" : ""}`, [classId, user.userId]);
+  if (!enrolled.length) fail(403, "Bạn chưa tham gia lớp học này.");
+  if (write && classes[0].status !== "ACTIVE") fail(409, "Lớp đã lưu trữ, không nhận bài nộp.");
+  return classes[0];
+}
+
+const submissionColumns = `s.assignment_id, s.student_id, s.answer_text, s.original_name, s.file_size,
+  DATE_FORMAT(s.submitted_at, '%Y-%m-%dT%H:%i:%sZ') AS submitted_at,
+  s.score, s.feedback, s.graded_by,
+  DATE_FORMAT(s.graded_at, '%Y-%m-%dT%H:%i:%sZ') AS graded_at`;
+
+// File 1 stays in the original submission row; files 2–5 are stored separately.
+// This preserves existing submissions, CHECK constraints and the original download API.
+async function attachSubmissionFiles(db, rows) {
+  const submitted = rows.filter(row => row.assignment_id !== null);
+  for (const row of submitted) row.attachments = row.original_name ? [
+    { file_id: 1, original_name: row.original_name, file_size: row.file_size }
+  ] : [];
+  // Read metadata only, in bounded batches; never include BLOBs in list responses.
+  for (let i = 0; i < submitted.length; i += 200) {
+    const batch = submitted.slice(i, i + 200);
+    const lookup = new Map(batch.map(row => [`${row.assignment_id}:${row.student_id}`, row]));
+    const [files] = await db.query(`SELECT assignment_id, student_id, file_id, original_name, file_size
+      FROM class_assignment_submission_files WHERE (assignment_id, student_id) IN (${batch.map(() => '(?, ?)').join(', ')})
+      ORDER BY file_id`, batch.flatMap(row => [row.assignment_id, row.student_id]));
+    for (const file of files) {
+      const row = lookup.get(`${file.assignment_id}:${file.student_id}`);
+      if (row) row.attachments.push({ file_id: file.file_id, original_name: file.original_name, file_size: file.file_size });
+    }
+  }
+  return rows;
+}
+async function getOwnSubmission(db, assignmentId, userId) {
+  const [rows] = await db.query(`SELECT ${submissionColumns} FROM class_assignment_submissions s WHERE s.assignment_id = ? AND s.student_id = ?`, [assignmentId, userId]);
+  await attachSubmissionFiles(db, rows);
+  return rows[0] || null;
+}
+
 // due_at and published_at are UTC DATETIME values; return ISO strings to avoid
 // the mysql driver's local-time interpretation of these fields.
 const columns = `assignment_id, class_id, created_by, title, instructions,
@@ -159,10 +204,19 @@ async function transaction(work) {
 async function listAssignments(req, res) {
   try {
     const classId = idOf(req.params.id, "ID lớp");
-    await checkAccess(pool, classId, req.user);
+    await checkReadAccess(pool, classId, req.user);
+    const student = req.user.role === "STUDENT";
     const [rows] = await pool.query(
-      `SELECT ${columns} FROM class_assignments WHERE class_id = ? ORDER BY created_at DESC, assignment_id DESC`, [classId]
+      `SELECT ${columns} FROM class_assignments WHERE class_id = ?${student ? " AND status IN ('PUBLISHED','CLOSED')" : ""} ORDER BY created_at DESC, assignment_id DESC`, [classId]
     );
+    if (student) {
+      const [submissions] = await pool.query(`SELECT ${submissionColumns}
+        FROM class_assignment_submissions s JOIN class_assignments a ON a.assignment_id = s.assignment_id
+        WHERE a.class_id = ? AND a.status IN ('PUBLISHED','CLOSED') AND s.student_id = ?`, [classId, req.user.userId]);
+      await attachSubmissionFiles(pool, submissions);
+      const byId = new Map(submissions.map(item => [item.assignment_id, item]));
+      for (const item of rows) item.my_submission = byId.get(item.assignment_id) || null;
+    }
     return res.json({ success: true, data: rows });
   } catch (error) { return errorResponse(res, error, "LIST"); }
 }
@@ -171,8 +225,13 @@ async function getAssignment(req, res) {
   try {
     const classId = idOf(req.params.id, "ID lớp");
     const assignmentId = idOf(req.params.assignmentId, "ID bài tập");
-    await checkAccess(pool, classId, req.user);
-    return res.json({ success: true, data: await loadAssignment(pool, classId, assignmentId) });
+    await checkReadAccess(pool, classId, req.user);
+    const item = await loadAssignment(pool, classId, assignmentId);
+    if (req.user.role === "STUDENT") {
+      if (item.status === "DRAFT") fail(404, "Không tìm thấy bài tập trong lớp này.");
+      item.my_submission = await getOwnSubmission(pool, assignmentId, req.user.userId);
+    }
+    return res.json({ success: true, data: item });
   } catch (error) { return errorResponse(res, error, "DETAIL"); }
 }
 
@@ -213,6 +272,10 @@ async function updateAssignment(req, res) {
       await checkAccess(db, classId, req.user, true);
       const item = await loadAssignment(db, classId, assignmentId, true);
       if (item.status === "CLOSED") fail(409, "Không thể chỉnh sửa bài tập đã đóng.");
+      if (own(fields, "max_score") && Number(fields.max_score) !== Number(item.max_score)) {
+        const [graded] = await db.query(`SELECT 1 FROM class_assignment_submissions WHERE assignment_id = ? AND score IS NOT NULL LIMIT 1 FOR UPDATE`, [assignmentId]);
+        if (graded.length) fail(409, "Không thể đổi điểm tối đa khi đã có bài được chấm.");
+      }
       // Column names come only from the fixed whitelist in parseFields.
       const keys = Object.keys(fields);
       if (keys.length) {
@@ -279,10 +342,11 @@ async function downloadAttachment(req, res) {
   try {
     const classId = idOf(req.params.id, "ID lớp");
     const assignmentId = idOf(req.params.assignmentId, "ID bài tập");
-    await checkAccess(pool, classId, req.user);
+    await checkReadAccess(pool, classId, req.user);
+    const student = req.user.role === "STUDENT";
     const [rows] = await pool.query(`SELECT f.original_name, f.file_data
       FROM class_assignment_attachments f INNER JOIN class_assignments a ON a.assignment_id = f.assignment_id
-      WHERE a.class_id = ? AND a.assignment_id = ?`, [classId, assignmentId]);
+      WHERE a.class_id = ? AND a.assignment_id = ?${student ? " AND a.status IN ('PUBLISHED','CLOSED')" : ""}`, [classId, assignmentId]);
     if (!rows.length) fail(404, "Bài tập không có tệp đính kèm.");
     res.attachment(rows[0].original_name);
     res.set("Content-Type", "application/octet-stream");
@@ -302,3 +366,6 @@ async function authorizeUpload(req, res, next) {
   } catch (error) { return errorResponse(res, error, "UPLOAD ACCESS"); }
 }
 module.exports = { listAssignments, getAssignment, createAssignment, updateAssignment, updateAssignmentStatus, deleteAssignment, downloadAttachment, authorizeUpload };
+
+// Shared internal helpers for the submission controller (not HTTP handlers).
+module.exports.internals = { pool, own, isObject, fail, idOf, errorResponse, checkAccess, checkReadAccess, loadAssignment, getOwnSubmission, submissionColumns, attachSubmissionFiles, transaction, validateAttachment };
