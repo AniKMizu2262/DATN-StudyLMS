@@ -1,0 +1,38 @@
+.kd-feed { display: grid; gap: 16px; padding: 16px 0; color: #253047; }
+.kd-feed h3, .kd-feed p { margin: 0; }
+.kd-feed__row, .kd-feed__author, .kd-feed__attachment { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.kd-feed__row { justify-content: space-between; }
+.kd-feed__card { border: 1px solid #e7e3ef; border-radius: 16px; padding: 20px; background: #fff; display: grid; gap: 14px; min-width: 0; }
+.kd-feed__avatar { display: inline-flex; align-items: center; justify-content: center; background: #efe9fa; color: #7957bd; font-weight: 700; border-radius: 50%; width: 40px; height: 40px; flex: 0 0 40px; }
+.kd-feed__meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.kd-feed__meta span, .kd-feed__muted, .kd-feed small { color: #777482; font-size: .85rem; }
+.kd-feed__body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.kd-feed button { cursor: pointer; font: inherit; font-size: .85rem; font-weight: 600; color: #6845a8; background: #f5f1fc; border: 1px solid #e4dcef; padding: 9px 13px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.kd-feed button:hover:not(:disabled) { background: #eae0f8; }
+.kd-feed button:disabled { opacity: .55; cursor: not-allowed; }
+.kd-feed button.kd-feed__primary { color: #fff; background: #7957bd; border-color: #7957bd; }
+.kd-feed button.kd-feed__compose { justify-content: flex-start; padding: 18px; border-style: dashed; text-align: left; font-size: .95rem; }
+.kd-feed__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.kd-feed__attachment { border: 1px solid #ece8f2; border-radius: 10px; padding: 12px; background: #faf9fc; }
+.kd-feed__pdf { color: #bb4d60; }
+.kd-feed__doc { flex: 1 1 160px; min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.kd-feed__editor label { display: grid; gap: 6px; font-weight: 600; }
+.kd-feed input:not([type=checkbox]), .kd-feed textarea { font: inherit; width: 100%; box-sizing: border-box; border: 1px solid #ded7e9; padding: 10px; border-radius: 9px; background: #fff; color: #253047; }
+.kd-feed textarea { resize: vertical; min-height: 54px; }
+.kd-feed__picker { max-height: 240px; overflow: auto; border: 1px solid #e7e3ef; padding: 8px; border-radius: 9px; display: grid; gap: 4px; }
+.kd-feed__editor label.kd-feed__pick { display: flex; align-items: center; gap: 10px; padding: 8px; font-weight: 400; overflow-wrap: anywhere; }
+.kd-feed__pick input { accent-color: #7957bd; }
+.kd-feed button.kd-feed__comment-toggle { justify-self: start; background: transparent; border: 0; padding-left: 0; }
+.kd-feed__comments { border-top: 1px solid #ece8f2; padding-top: 14px; display: grid; gap: 12px; }
+.kd-feed__comment { display: flex; align-items: flex-start; gap: 10px; }
+.kd-feed__comment-body { background: #f6f5f9; border-radius: 12px; padding: 12px; flex: 1; min-width: 0; display: grid; gap: 8px; }
+.kd-feed__comment-body form { display: grid; gap: 8px; }
+.kd-feed__comment-form { display: flex; align-items: flex-end; gap: 10px; }
+.kd-feed__comment-form textarea { flex: 1; min-width: 0; }
+.kd-feed__error { padding: 12px; background: #fff1f1; color: #a12639; border-radius: 8px; overflow-wrap: anywhere; }
+.kd-feed__empty { border: 1px dashed #ded7e9; border-radius: 10px; padding: 20px; text-align: center; color: #777482; }
+.kd-feed-legacy { border: 1px solid #e7e3ef; border-radius: 12px; padding: 12px; margin-top: 8px; }
+.kd-feed-legacy > summary { color: #6845a8; cursor: pointer; font-weight: 600; padding: 6px; }
+@media (max-width: 600px) { .kd-feed__card { padding: 12px; } .kd-feed__comment-form { flex-wrap: wrap; } }
+
+.kd-feed__new-pdf { padding:12px; background:#faf8fd; border:1px dashed #c7b5e4; border-radius:10px; display:grid; gap:8px; }

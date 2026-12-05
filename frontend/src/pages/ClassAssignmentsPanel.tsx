@@ -23,7 +23,7 @@ const emptyDraft = (): Draft => ({ title: "", instructions: "", due: "", score: 
 const labels: Record<Status, string> = { DRAFT: "Bản nháp", PUBLISHED: "Đã công bố", CLOSED: "Đã đóng" };
 const quiet = "kd-classroom__button kd-classroom__button--quiet";
 const primary = "kd-classroom__button";
-const fileLimit = 10 * 1024 * 1024;
+const fileLimit = 200 * 1024 * 1024;
 const fileTypes = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.png,.jpg,.jpeg";
 function sizeLabel(bytes: number | null) {
   if (!bytes) return "";
@@ -125,7 +125,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
       const payload = { title: draft.title.trim(), instructions: draft.instructions, due_at: due ? due.toISOString() : null, max_score: score, ...(isNew ? { status: "PUBLISHED" } : {}), ...(!isNew && removeAttachment ? { remove_attachment: true } : {}) };
       let body: string | FormData = JSON.stringify(payload);
       if (attachment) {
-        if (!attachment.size || attachment.size > fileLimit || !/\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g)$/i.test(attachment.name)) throw new Error("Tệp không hợp lệ hoặc vượt quá 10 MB.");
+        if (!attachment.size || attachment.size > fileLimit || !/\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g)$/i.test(attachment.name)) throw new Error("Tệp không hợp lệ hoặc vượt quá 200 MB.");
         const multipart = new FormData();
         multipart.append("payload", JSON.stringify(payload));
         multipart.append("attachment_name", attachment.name);
@@ -217,12 +217,12 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
             <label className="kd-assignments__file-input">{existingAttachment ? "Chọn tệp thay thế" : "Tải tệp lên"}<input type="file" accept={fileTypes} disabled={locked} onChange={event => {
               const file = event.currentTarget.files?.[0] || null;
               if (file && (!file.size || file.size > fileLimit || !/\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g)$/i.test(file.name))) {
-                setError("Chỉ hỗ trợ tệp hợp lệ tối đa 10 MB."); event.currentTarget.value = ""; setAttachment(null); return;
+                setError("Chỉ hỗ trợ tệp hợp lệ tối đa 200 MB."); event.currentTarget.value = ""; setAttachment(null); return;
               }
               setError(""); setAttachment(file); if (file) setRemoveAttachment(false);
             }} /></label>
             {attachment && <small>{attachment.name} · {sizeLabel(attachment.size)}</small>}
-            <small>PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP, ảnh PNG/JPG · tối đa 10 MB.</small>
+            <small>PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP, ảnh PNG/JPG · tối đa 200 MB.</small>
           </div>
           <p className="kd-classroom__hint">Hạn nộp theo giờ thiết bị của bạn. {editing === "NEW" ? "Bài tập được đăng ngay khi giao bài." : "Thay đổi được lưu trực tiếp vào bài tập hiện tại."}</p>
           <div className="kd-assignments__actions"><button className={primary} type="submit" disabled={!canWrite}>{busy ? "Đang lưu..." : editing === "NEW" ? "Giao bài" : "Lưu thay đổi"}</button><button className={quiet} type="button" disabled={busy} onClick={cancel}>Hủy</button></div>

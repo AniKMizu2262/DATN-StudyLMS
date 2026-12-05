@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import SubjectDocumentsWidget from "./SubjectDocumentsWidget";
 import "./SubjectsPage.css";
+import "./SubjectWideLayout.css";
 
 // ======================================================
 // KDOCUMENT - SUBJECTS PAGE
@@ -1233,12 +1234,12 @@ export default function SubjectsPage({
       {/* ============================================= */}
 
       {!isLoading && !error && (
-        <div className="kd-subjects__grid">
+        <div className="kd-subjects__grid" data-kd-subject-list="true">
           {filteredSubjects.map((subject) => (
             <article
               key={subject.subject_id}
               className="kd-subjects__card"
-            >
+             data-kd-subject-card="true">
               {/* Biểu tượng và trạng thái */}
               <div className="kd-subjects__card-top">
                 <div className="kd-subjects__icon">
@@ -1325,11 +1326,11 @@ export default function SubjectsPage({
               </div>
 
               {/* [05.9] TÀI LIỆU THUỘC MÔN HỌC */}
-              <SubjectDocumentsWidget
+              <div data-kd-subject-panel="true"><SubjectDocumentsWidget
                 token={token}
                 subjectId={subject.subject_id}
                 subjectName={subject.subject_name}
-              />
+              /></div>
             </article>
 
           ))}

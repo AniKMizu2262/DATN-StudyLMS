@@ -167,6 +167,7 @@ app.use("/api/documents", documentRoutes);
 
 // Quản lý tài khoản
 app.use("/api/admin/users", adminUsersRouter);
+app.use("/api/admin/overview", require("./routes/adminOverview.routes"));
 
 // RAG
 app.use(

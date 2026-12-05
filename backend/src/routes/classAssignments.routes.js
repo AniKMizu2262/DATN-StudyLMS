@@ -2,6 +2,8 @@
 
 const express = require("express");
 const multer = require("multer");
+const boundedUploadStorage = require("../config/boundedUploadStorage");
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 const router = express.Router({ mergeParams: true });
 const {
   listAssignments, getAssignment, createAssignment, updateAssignment,
@@ -12,7 +14,7 @@ const { authorizeSubmissionUpload, submitAssignment, listSubmissions, gradeSubmi
   downloadMySubmission, downloadStudentSubmission } = require("../controllers/classSubmissions.controller");
 
 const receive = multer({ storage: multer.memoryStorage(), limits: {
-  fileSize: 10 * 1024 * 1024, files: 1, fields: 2, fieldSize: 64 * 1024, parts: 4,
+  fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 2, fieldSize: 64 * 1024, parts: 4,
 } }).single("attachment");
 
 // Keep the existing JSON API compatible; multipart is only needed with a file.
@@ -20,7 +22,7 @@ function parseAttachment(req, res, next) {
   if (!req.is("multipart/form-data")) return next();
   receive(req, res, (error) => {
     if (error) return res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
-      success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Tệp vượt quá 10 MB." : "Dữ liệu tải lên không hợp lệ.",
+      success: false, message: error.code === "LIMIT_FILE_SIZE" ? "Tệp vượt quá 200 MB." : "Dữ liệu tải lên không hợp lệ.",
     });
     try {
       if (!req.file || typeof req.body.payload !== "string" ||
@@ -36,14 +38,14 @@ function parseAttachment(req, res, next) {
 }
 
 // Submissions accept repeated attachment fields; assignment question upload is unchanged.
-const receiveSubmission = multer({ storage: multer.memoryStorage(), limits: {
-  fileSize: 10 * 1024 * 1024, files: 5, fields: 2, fieldSize: 64 * 1024, parts: 8,
+const receiveSubmission = multer({ storage: boundedUploadStorage(MAX_UPLOAD_BYTES), limits: {
+  fileSize: MAX_UPLOAD_BYTES, files: 5, fields: 2, fieldSize: 64 * 1024, parts: 8,
 } }).array("attachment", 5);
 function parseSubmission(req, res, next) {
   if (!req.is("multipart/form-data")) return next();
   receiveSubmission(req, res, error => {
-    if (error) return res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ success: false,
-      message: error.code === "LIMIT_FILE_SIZE" ? "Mỗi tệp tối đa 10 MB." : "Dữ liệu tải lên không hợp lệ hoặc quá 5 tệp." });
+    if (error) return res.status(["LIMIT_FILE_SIZE", "LIMIT_TOTAL_SIZE"].includes(error.code) ? 413 : 400).json({ success: false,
+      message: error.code === "LIMIT_TOTAL_SIZE" ? "Tổng dung lượng tệp tối đa 200 MB." : error.code === "LIMIT_FILE_SIZE" ? "Mỗi tệp tối đa 200 MB." : "Dữ liệu tải lên không hợp lệ hoặc quá 5 tệp." });
     try {
       if (!req.files?.length || typeof req.body.payload !== "string" || Object.keys(req.body).some(key => !["payload", "attachment_name", "attachment_names"].includes(key))) throw new Error("invalid upload");
       if (req.body.attachment_names !== undefined) {

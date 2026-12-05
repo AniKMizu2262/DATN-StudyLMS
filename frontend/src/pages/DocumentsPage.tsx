@@ -7,6 +7,10 @@ import {
   type FormEvent,
 } from "react";
 
+import { createPortal } from "react-dom";
+import PdfAnnotationReader from "../components/PdfAnnotationReader";
+import CourseMaterialsPage from "./CourseMaterialsPage";
+import "./TeacherDocuments.css";
 import { apiRequest } from "../services/api";
 import "./DocumentsPage.css";
 
@@ -39,8 +43,12 @@ interface DocumentItem {
   status: string;
   review_status: string;
   created_at?: string | null;
+  deleted_at?: string | null;
   reviewed_at?: string | null;
   rejection_reason?: string | null;
+  uploader_name?: string | null;
+  contribution_note?: string | null;
+  uploaded_role?: string | null;
 }
 
 interface UploadResult {
@@ -156,6 +164,16 @@ export default function DocumentsPage({
   const admin = role === "ADMIN";
   const canManage = teacher || admin;
   const review = mode === "review";
+  const [tab, setTab] = useState<"library" | "review" | "trash">(review ? "review" : "library");
+  const [showUpload, setShowUpload] = useState(false);
+  const [trashed, setTrashed] = useState<DocumentItem[]>([]);
+  const [trashError, setTrashError] = useState("");
+  const [trashLoaded, setTrashLoaded] = useState(false);
+  const [libraryBusy, setLibraryBusy] = useState(false);
+
+  useEffect(() => {
+    setTab(review ? "review" : "library");
+  }, [review]);
 
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -248,8 +266,8 @@ export default function DocumentsPage({
   const [busyId, setBusyId] =
     useState<number | null>(null);
 
-  const [openingPdfId, setOpeningPdfId] =
-    useState<number | null>(null);
+  const [readerDocument, setReaderDocument] =
+    useState<Pick<DocumentItem, "document_id" | "title"> | null>(null);
 
   const [notice, setNotice] =
     useState("");
@@ -260,7 +278,7 @@ export default function DocumentsPage({
   const [reloadKey, setReloadKey] =
     useState(0);
 
-  const busy = uploading || busyId !== null;
+  const busy = uploading || busyId !== null || libraryBusy;
 
   const refresh = () => {
     setReloadKey((old) => old + 1);
@@ -396,15 +414,39 @@ export default function DocumentsPage({
   }, [canManage, token, reloadKey]);
 
   // ====================================================
+  // Tải thùng rác riêng để lỗi ở đây không chặn kiểm duyệt.
+  useEffect(() => {
+    if (!teacher) return;
+    const controller = new AbortController();
+    setTrashLoaded(false);
+    setTrashError("");
+    void apiRequest<ApiResponse>("/documents/trash", { token, signal: controller.signal })
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (!result.success) throw new Error(result.message || "Không tải được thùng rác.");
+        setTrashed(readList<DocumentItem>(result.data));
+        setTrashLoaded(true);
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setTrashError(err instanceof Error ? err.message : "Không tải được thùng rác.");
+      });
+    return () => controller.abort();
+  }, [teacher, token, reloadKey]);
+
   // [11] ĐÃ BỎ DROPDOWN RAG CŨ
   // ====================================================
 
   // [12] LỌC THƯ VIỆN TÀI LIỆU
   // ====================================================
 
+  // Các tài liệu cũ chưa có uploaded_role vẫn được giữ trong lịch sử.
+  const reviewHistory = useMemo(() => teacher
+    ? managed.filter(doc => !doc.uploaded_role || doc.uploaded_role === "STUDENT" || doc.review_status !== "APPROVED")
+    : managed, [managed, teacher]);
+
   const history = useMemo(
     () =>
-      managed.filter((doc) => {
+      reviewHistory.filter((doc) => {
         const term = historyQuery
           .trim()
           .toLocaleLowerCase("vi");
@@ -436,7 +478,7 @@ export default function DocumentsPage({
         return subjectOk && nameOk && statusOk;
       }),
     [
-      managed,
+      reviewHistory,
       historyStatus,
       historySubject,
       historyQuery,
@@ -540,10 +582,12 @@ export default function DocumentsPage({
       }
 
       setNotice(
-        `Đã upload ${result.data.title}. ` +
-          "Tài liệu đang chờ duyệt."
+        `Đã upload ${result.data.title}. Đang xử lý RAG...`
       );
-
+      if (result.data.review_status === "APPROVED") {
+        setApprovedIds(old => [...new Set([...old, result.data!.document_id])]);
+        await process(result.data.document_id, true);
+      }
       refresh();
     } catch (err) {
       setError(
@@ -565,6 +609,7 @@ export default function DocumentsPage({
   const approve = async (id: number) => {
     if (!validId(id) || busy) return;
 
+    const wasReady = pending.find(doc => doc.document_id === id)?.status === "READY";
     setBusyId(id);
     setError("");
     setNotice("");
@@ -598,7 +643,6 @@ export default function DocumentsPage({
             ? {
                 ...doc,
                 review_status: "APPROVED",
-                status: "PENDING",
               }
             : doc
         )
@@ -614,7 +658,11 @@ export default function DocumentsPage({
       );
 
       // Tự xử lý, không yêu cầu bấm nút thứ hai.
-      await process(id, true);
+      if (wasReady) {
+        setNotice(`Đã duyệt #${id}. Tài liệu đã sẵn sàng.`);
+      } else {
+        await process(id, true);
+      }
 
     } catch (err) {
       setError(
@@ -825,130 +873,10 @@ export default function DocumentsPage({
   // [17] MỞ PDF BẰNG JWT
   // ====================================================
 
-  const openPdf = async (id: number) => {
-    if (
-      !validId(id) ||
-      openingPdfId !== null
-    ) {
-      return;
-    }
-
-    const tab = window.open("", "_blank");
-
-    if (tab) {
-      tab.document.title = "Kdocument - PDF";
-      tab.document.body.textContent =
-        "Đang tải PDF...";
-    }
-
-    setOpeningPdfId(id);
+  const openPdf = (doc: DocumentItem) => {
+    if (!Number.isSafeInteger(doc.document_id) || doc.document_id <= 0 || readerDocument) return;
     setError("");
-
-    try {
-      const response = await fetch(
-        `/api/documents/${id}/download`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        let message =
-          `Không mở được PDF (HTTP ${response.status}).`;
-
-        try {
-          const data = await response.json();
-
-          if (typeof data?.message === "string") {
-            message = data.message;
-          }
-        } catch {
-          // Giữ thông báo HTTP mặc định.
-        }
-
-        throw new Error(message);
-      }
-
-      const blob = await response.blob();
-
-      const url = URL.createObjectURL(
-        new Blob([blob], {
-          type: "application/pdf",
-        })
-      );
-
-      if (tab && !tab.closed) {
-        tab.location.href = url;
-      } else {
-        const link =
-          document.createElement("a");
-
-        link.href = url;
-        link.download =
-          `Kdocument-${id}.pdf`;
-
-        document.body.append(link);
-        link.click();
-        link.remove();
-      }
-
-      window.setTimeout(
-        () => URL.revokeObjectURL(url),
-        120000
-      );
-    } catch (err) {
-      // DAY26 - PDF TAB STAYS OPEN
-      // Không tự đóng tab khi API tải PDF thất bại.
-
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Không mở được PDF.";
-
-      console.error(`[PDF #${id}]`, err);
-
-      // Hiển thị lỗi ở trang Kdocument.
-      setError(
-        `Không mở được PDF #${id}: ${message}`
-      );
-
-      // Giữ tab mở để người dùng biết nguyên nhân.
-      if (tab && !tab.closed) {
-        try {
-          tab.document.title =
-            "Kdocument - Không mở được PDF";
-
-          tab.document.body.style.fontFamily =
-            "Arial, sans-serif";
-
-          tab.document.body.style.padding =
-            "24px";
-
-          tab.document.body.style.lineHeight =
-            "1.6";
-
-          tab.document.body.style.color =
-            "#332b42";
-
-          tab.document.body.style.whiteSpace =
-            "pre-wrap";
-
-          tab.document.body.textContent =
-            `Kdocument không tải được PDF #${id}.\\n\\n` +
-            `${message}\\n\\n` +
-            "Kiểm tra backend hoặc quyền truy cập " +
-            "rồi thử lại.";
-
-        } catch {
-          // Nếu tab đổi URL, lỗi vẫn hiện
-          // tại trang Kdocument.
-        }
-      }
-    } finally {
-      setOpeningPdfId(null);
-    }
+    setReaderDocument({ document_id: doc.document_id, title: doc.title });
   };
 
   // ====================================================
@@ -976,23 +904,24 @@ export default function DocumentsPage({
       <div className="kd-documents__header">
         <div>
           <div className="kd-documents__eyebrow">
-            KDOCUMENT LMS · DAY22
+            KDOCUMENT LMS · HỌC LIỆU
           </div>
 
           <h2>
-            {review
-              ? "Kiểm duyệt học liệu"
-              : admin
-                ? "Tài liệu dùng chung"
-                : "Quản lý tài liệu"}
+            {teacher ? "Quản lý tài liệu" : review ? "Kiểm duyệt học liệu" : "Tài liệu dùng chung"}
           </h2>
 
           <p>
-            Upload, duyệt và tự xử lý RAG;
-            xem kết quả tại Thư viện.
+            {teacher
+              ? "Quản lý kho học liệu, đóng góp của sinh viên và tài liệu đã xóa."
+              : "Upload, duyệt và tự xử lý RAG; xem kết quả tại Thư viện."}
           </p>
         </div>
 
+        <div className="kd-teacher-docs__header-actions">
+        {teacher && <button type="button" className="kd-documents__primary" disabled={busy} onClick={() => { setTab("library"); setShowUpload(true); }}>
+          <span className="material-symbols-outlined">upload_file</span> Tải tài liệu lên
+        </button>}
         <button
           type="button"
           className="kd-documents__secondary"
@@ -1004,7 +933,28 @@ export default function DocumentsPage({
           </span>
           Làm mới
         </button>
+        </div>
       </div>
+
+      {teacher && <>
+        <div className="kd-teacher-docs__summary">
+          {[
+            { icon: "folder_open", label: "Tổng học liệu", value: loading || listError ? "—" : managed.length },
+            { icon: "pending_actions", label: "Chờ kiểm duyệt", value: loading || listError ? "—" : pending.length },
+            { icon: "delete_outline", label: "Thùng rác", value: trashLoaded ? trashed.length : "—" },
+          ].map(item => <div key={item.label} className="kd-teacher-docs__stat">
+            <span className="material-symbols-outlined">{item.icon}</span>
+            <strong>{item.value}</strong><small>{item.label}</small>
+          </div>)}
+        </div>
+        <nav className="kd-teacher-docs__tabs" aria-label="Quản lý tài liệu">
+          {([
+            { id: "library", label: "Kho học liệu" },
+            { id: "review", label: `Kiểm duyệt${loading || listError ? "" : ` (${pending.length})`}` },
+            { id: "trash", label: `Thùng rác${trashLoaded ? ` (${trashed.length})` : ""}` },
+          ] as const).map(item => <button key={item.id} type="button" aria-pressed={tab === item.id} disabled={busy} onClick={() => setTab(item.id)}>{item.label}</button>)}
+        </nav>
+      </>}
 
       {/* THÔNG BÁO */}
 
@@ -1048,8 +998,9 @@ export default function DocumentsPage({
       {/* [20] UPLOAD PDF */}
       {/* ============================================== */}
 
-      {!review && (
+      {((!teacher && !review) || (teacher && tab === "library" && showUpload)) && (
         <div className="kd-documents__panel">
+          {teacher && <div className="kd-teacher-docs__form-close"><button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => setShowUpload(false)}>Ẩn biểu mẫu</button></div>}
           <h3>
             <span className="material-symbols-outlined">
               upload_file
@@ -1058,8 +1009,7 @@ export default function DocumentsPage({
           </h3>
 
           <p className="kd-documents__hint">
-            Upload mới tạo tài liệu PENDING,
-            sau khi duyệt hệ thống tự xử lý RAG.
+            Tài liệu giảng viên và quản trị viên được tự động duyệt, sau đó xử lý RAG.
           </p>
 
           <form
@@ -1233,7 +1183,7 @@ export default function DocumentsPage({
                   : lastUpload.review_status}
               </span>
 
-              {!approvedIds.includes(
+              {lastUpload.review_status !== "APPROVED" && !approvedIds.includes(
                 lastUpload.document_id
               ) &&
                 !managed.some(
@@ -1272,6 +1222,23 @@ export default function DocumentsPage({
       {/* [21] DANH SÁCH CHỜ DUYỆT */}
       {/* ============================================== */}
 
+      {teacher && tab !== "review" && <CourseMaterialsPage
+        key={tab}
+        token={token}
+        view={tab === "trash" ? "trash" : "active"}
+        subjects={subjects}
+        documents={managed}
+        trashed={trashed}
+        loading={tab === "trash" ? !trashLoaded && !trashError : loading}
+        loadError={tab === "trash" ? trashError : listError}
+        busy={busy}
+        onBusyChange={setLibraryBusy}
+        onRefresh={refresh}
+        onProcess={(id) => void process(id)}
+        onOpenPdf={openPdf}
+      />}
+
+      {(!teacher || tab === "review") && <>
       <div className="kd-documents__panel">
         <div className="kd-documents__panel-heading">
           <div>
@@ -1279,7 +1246,7 @@ export default function DocumentsPage({
               <span className="material-symbols-outlined">
                 fact_check
               </span>
-              Tài liệu chờ duyệt
+              Tài liệu đóng góp chờ duyệt
             </h3>
 
             <p className="kd-documents__hint">
@@ -1357,6 +1324,8 @@ export default function DocumentsPage({
                         : "CHỜ DUYỆT"}
                     </span>
 
+                    {doc.uploader_name && <small>Người gửi: {doc.uploader_name}</small>}
+                    {doc.contribution_note && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{doc.contribution_note}</p>}
                     {/* FORM TỪ CHỐI */}
 
                     {isRejecting && !approved && (
@@ -1578,9 +1547,9 @@ export default function DocumentsPage({
                         <button
                           type="button"
                           className="kd-documents__secondary"
-                          disabled={busy}
+                          disabled={busy || readerDocument !== null}
                           onClick={() =>
-                            void openPdf(id)
+                            openPdf(doc)
                           }
                         >
                           Xem PDF
@@ -1644,17 +1613,16 @@ export default function DocumentsPage({
               <span className="material-symbols-outlined">
                 folder_open
               </span>
-              Thư viện tài liệu &amp; lịch sử duyệt
+              {teacher ? "Lịch sử kiểm duyệt" : "Thư viện tài liệu & lịch sử duyệt"}
             </h3>
 
             <p className="kd-documents__hint">
-              Xem lại tài liệu đã duyệt, READY,
-              đang chờ hoặc bị từ chối.
+              {teacher ? "Theo dõi đóng góp của sinh viên và lịch sử tài liệu cũ." : "Xem lại tài liệu đã duyệt, READY, đang chờ hoặc bị từ chối."}
             </p>
           </div>
 
           <span className="kd-documents__count">
-            {managed.length} tài liệu
+            {reviewHistory.length} tài liệu
           </span>
         </div>
 
@@ -1843,18 +1811,13 @@ export default function DocumentsPage({
                     type="button"
                     className="kd-documents__secondary"
                     disabled={
-                      openingPdfId !== null
+                      readerDocument !== null
                     }
                     onClick={() =>
-                      void openPdf(
-                        doc.document_id
-                      )
+                      openPdf(doc)
                     }
                   >
-                    {openingPdfId ===
-                    doc.document_id
-                      ? "Đang mở..."
-                      : "Xem PDF"}
+                    Xem PDF
                   </button>
 
                   {doc.review_status === "APPROVED" &&
@@ -1883,7 +1846,19 @@ export default function DocumentsPage({
         )}
       </div>
 
+      </>}
+
       {/* DAY26: Auto RAG, thử lại trong Thư viện. */}
+      {readerDocument && createPortal(
+        <PdfAnnotationReader
+          key={readerDocument.document_id}
+          token={token}
+          documentId={readerDocument.document_id}
+          title={readerDocument.title}
+          onClose={() => setReaderDocument(null)}
+        />,
+        document.body
+      )}
     </section>
   );
 }

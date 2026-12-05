@@ -20,7 +20,7 @@ function checkOpen(item) {
   if (item.due_at && Date.parse(item.due_at) <= Date.now()) fail(409, "Đã hết hạn nộp bài.");
 }
 const MAX_FILES = 5;
-const MAX_TOTAL_BYTES = 30 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
 function answerFields(body) {
   if (!isObject(body) || Object.keys(body).some(key => !["answer_text", "keep_attachment", "keep_file_ids"].includes(key))) fail(400, "Dữ liệu bài nộp không hợp lệ.");
   const text = own(body, "answer_text") ? body.answer_text : "";
@@ -40,7 +40,7 @@ function uploadedFiles(req) {
 }
 function checkTotal(files) {
   if (files.length > MAX_FILES) fail(400, "Tối đa 5 tệp bài làm.");
-  if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) fail(413, "Tổng dung lượng tệp không quá 30 MB.");
+  if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) fail(413, "Tổng dung lượng tệp không quá 200 MB.");
 }
 
 // Reject unauthorized uploads before allocating memory. Recheck under locks

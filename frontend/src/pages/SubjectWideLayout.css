@@ -1,0 +1,35 @@
+/* Môn học mở rộng chiếm trọn chiều ngang; học liệu tự chia cột. */
+[data-kd-subject-list] {
+  align-items: start !important;
+}
+[data-kd-subject-card] {
+  align-self: start !important;
+  height: auto !important;
+  min-width: 0;
+  justify-content: flex-start !important;
+}
+[data-kd-subject-card]:has([data-kd-subject-panel]) {
+  grid-column: 1 / -1;
+  flex: 0 0 100%;
+  width: 100%;
+  min-height: 0 !important;
+  box-sizing: border-box;
+}
+[data-kd-subject-panel] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+}
+[data-kd-subject-panel] [data-kd-subject-doc-grid] {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+[data-kd-subject-panel] [data-kd-subject-pdf-row] {
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  box-sizing: border-box;
+}

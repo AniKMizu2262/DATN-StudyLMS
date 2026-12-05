@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../services/api";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
 import "./DocumentsPage.css";
+import StudentContributionsPanel from "./StudentContributionsPanel";
 
 // ======================================================
 // KDOCUMENT | DAY23
@@ -22,6 +23,7 @@ interface LibraryDocument {
   subject_name: string | null;
   title: string;
   visibility: string;
+  uploaded_role?: string | null;
   file_type?: string | null;
   file_size?: number | null;
   created_at?: string | null;
@@ -75,6 +77,7 @@ export default function StudentLibraryPage({
   const [documents, setDocuments] =
     useState<LibraryDocument[]>([]);
 
+  const [tab, setTab] = useState<"library" | "contributions">("library");
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -363,7 +366,7 @@ export default function StudentLibraryPage({
       <div className="kd-documents__header">
         <div>
           <div className="kd-documents__eyebrow">
-            KDOCUMENT LMS · DAY23
+            KDOCUMENT LMS
           </div>
 
           <h2>Thư viện tài liệu</h2>
@@ -409,6 +412,14 @@ export default function StudentLibraryPage({
         </p>
       )}
 
+      <div className="kd-contributions__tabs">
+        <button type="button" className={tab === "library" ? "kd-documents__primary" : "kd-documents__secondary"} onClick={() => { setTab("library"); setReloadKey(v => v + 1); }}>Khám phá tài liệu</button>
+        <button type="button" className={tab === "contributions" ? "kd-documents__primary" : "kd-documents__secondary"} onClick={() => setTab("contributions")}>Đóng góp của tôi</button>
+      </div>
+      {tab === "contributions" ? <StudentContributionsPanel token={token} onReady={(_id, title) => {
+        setTab("library"); setSubjectId("ALL");
+        setQuery(title); setReloadKey(v => v + 1);
+      }}/> : <>
       {/* ============================================== */}
       {/* THỐNG KÊ */}
       {/* ============================================== */}
@@ -659,6 +670,7 @@ export default function StudentLibraryPage({
                 >
                   {doc.title}
                 </strong>
+                <small style={{color:"#7957bd"}}>{doc.uploaded_role === "STUDENT" ? "Sinh viên đóng góp" : doc.uploaded_role === "TEACHER" ? "Giảng viên đăng" : doc.uploaded_role === "ADMIN" ? "Quản trị viên đăng" : "Học liệu hiện có"}</small>
 
                 {/* METADATA */}
 
@@ -802,6 +814,7 @@ export default function StudentLibraryPage({
       {/* DAY23 - TRÌNH ĐỌC PDF + ANNOTATION */}
       {/* ============================================== */}
 
+      </>}
       {readerDocument && (
         <PdfAnnotationReader
           token={token}

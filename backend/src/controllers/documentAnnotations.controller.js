@@ -2,6 +2,7 @@
 "use strict";
 
 const pool = require("../config/database");
+const { canReadDocument } = require("./document.controller");
 
 const MAX_ANNOTATIONS_BYTES = 2 * 1024 * 1024;
 
@@ -21,23 +22,19 @@ function idsFromRequest(req) {
   return { documentId, userId };
 }
 
-// Không chỉ kiểm tra đăng nhập.
-// STUDENT chỉ được ghi chú tài liệu công khai,
-// đã duyệt, READY và chưa xóa mềm.
-async function studentCanAnnotate(documentId) {
+// Ghi chú cá nhân chỉ được đọc/lưu nếu người dùng có quyền đọc PDF.
+// Giữ nguyên phân quyền theo môn, tài liệu dùng chung và tài liệu công khai.
+async function canAnnotate(documentId, user) {
   const [rows] = await pool.query(
-    `SELECT document_id
+    `SELECT document_id, subject_id, uploaded_by, uploaded_role,
+            visibility, review_status, status, deleted_at
      FROM documents
-     WHERE document_id = ?
-       AND deleted_at IS NULL
-       AND visibility = 'PUBLIC'
-       AND review_status = 'APPROVED'
-       AND status = 'READY'
+     WHERE document_id = ? AND deleted_at IS NULL
      LIMIT 1`,
     [documentId]
   );
 
-  return rows.length > 0;
+  return rows.length > 0 && await canReadDocument(rows[0], user);
 }
 
 // GET /api/documents/:id/annotations
@@ -59,7 +56,7 @@ async function getMyAnnotations(req, res) {
       });
     }
 
-    if (!(await studentCanAnnotate(ids.documentId))) {
+    if (!(await canAnnotate(ids.documentId, req.user))) {
       return res.status(403).json({
         success: false,
         message: "Tài liệu không còn quyền truy cập.",
@@ -147,7 +144,7 @@ async function putMyAnnotations(req, res) {
       });
     }
 
-    if (!(await studentCanAnnotate(ids.documentId))) {
+    if (!(await canAnnotate(ids.documentId, req.user))) {
       return res.status(403).json({
         success: false,
         message: "Tài liệu không còn quyền truy cập.",

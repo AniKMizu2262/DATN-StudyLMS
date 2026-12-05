@@ -36,6 +36,11 @@ const checkDocumentPermission = async (document, user) => {
         return user.role === "ADMIN";
     }
 
+    // ADMIN chỉ quản lý tài liệu môn do chính mình đăng qua lớp học.
+    if (user.role === "ADMIN") {
+        return document.uploaded_role === "ADMIN" &&
+            Number(document.uploaded_by) === Number(user.userId);
+    }
     if (user.role !== "TEACHER") return false;
 
     const [rows] = await pool.query(
@@ -88,7 +93,7 @@ const getPendingDocuments = async (req, res) => {
             SELECT d.document_id, d.subject_id, s.subject_code,
                    s.subject_name, d.title, d.file_type, d.file_size,
                    d.document_type, d.source_type, d.status,
-                   d.review_status, d.created_at,
+                   d.review_status, d.created_at, d.uploaded_role, d.contribution_note,
                    u.full_name AS uploader_name
             FROM documents d
             LEFT JOIN subjects s ON d.subject_id = s.subject_id
@@ -147,7 +152,7 @@ const getPublicDocuments = async (req, res) => {
         const [rows] = await pool.query(`
             SELECT d.document_id, d.subject_id, s.subject_code,
                    s.subject_name, d.title, d.file_type, d.file_size,
-                   d.document_type, d.source_type, d.created_at
+                   d.document_type, d.source_type, d.uploaded_role, d.created_at
             FROM documents d
             LEFT JOIN subjects s ON d.subject_id = s.subject_id
             WHERE d.visibility = 'PUBLIC'
@@ -384,6 +389,8 @@ const uploadDocument = async (req, res) => {
         const {
             title,
             subject_id,
+            class_id,
+            contribution_note,
             visibility = "PUBLIC",
             document_type = "OTHER",
             source_type = "SUPPLEMENTARY"
@@ -404,7 +411,7 @@ const uploadDocument = async (req, res) => {
 
         // Không truyền subject_id nghĩa là tài liệu dùng chung.
         // Chỉ ADMIN mới có quyền upload loại tài liệu này.
-        const subjectId =
+        let subjectId =
             subject_id === undefined || subject_id === ""
                 ? null
                 : Number(subject_id);
@@ -421,53 +428,76 @@ const uploadDocument = async (req, res) => {
             });
         }
 
-        // -------------------------------
-        // KIỂM TRA PHÂN QUYỀN UPLOAD
-        // -------------------------------
-        if (req.user.role === "ADMIN") {
-            if (subjectId !== null) {
-                await removeUploadedFile();
-
-                return res.status(403).json({
-                    success: false,
-                    message: "ADMIN chỉ được upload tài liệu dùng chung"
-                });
+        const role = req.user.role;
+        const student = role === "STUDENT";
+        const deny = async (code, message) => {
+            await removeUploadedFile();
+            return res.status(code).json({ success: false, message });
+        };
+        if (!["ADMIN", "TEACHER", "STUDENT"].includes(role)) {
+            return deny(403, "Bạn không có quyền upload tài liệu");
+        }
+        // Môn của lớp lấy từ DB, không tin subject_id do client cung cấp.
+        const inClass = class_id !== undefined && class_id !== "";
+        if (inClass) {
+            if (student) return deny(403, "Sinh viên chỉ được gửi đóng góp vào thư viện");
+            if (!/^[1-9]\d*$/.test(String(class_id)) || !Number.isSafeInteger(Number(class_id))) {
+                return deny(400, "ID lớp không hợp lệ");
             }
-
-        } else if (req.user.role === "TEACHER") {
-            if (subjectId === null) {
-                await removeUploadedFile();
-
-                return res.status(403).json({
-                    success: false,
-                    message: "TEACHER không được upload tài liệu dùng chung"
-                });
+            const [classes] = await pool.query(
+                "SELECT class_id, subject_id, status FROM classes WHERE class_id = ?",
+                [Number(class_id)]
+            );
+            if (!classes.length) return deny(404, "Không tìm thấy lớp");
+            if (classes[0].status !== "ACTIVE") return deny(409, "Lớp đã lưu trữ");
+            if (subjectId !== null && subjectId !== Number(classes[0].subject_id)) {
+                return deny(400, "Môn học không khớp với lớp");
             }
-
-            const [assignments] = await pool.query(
-                `SELECT subject_id
-                 FROM subject_teachers
-                 WHERE subject_id = ? AND teacher_id = ?`,
+            subjectId = Number(classes[0].subject_id);
+            if (visibility !== "PUBLIC") return deny(400, "Học liệu đăng lớp phải công khai");
+            if (role === "TEACHER") {
+                const [assigned] = await pool.query(
+                    "SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_id = ?",
+                    [Number(class_id), req.user.userId]
+                );
+                if (!assigned.length) return deny(403, "Bạn không phụ trách lớp này");
+            }
+        }
+        if (role === "ADMIN" && subjectId !== null && !inClass) {
+            return deny(403, "ADMIN chỉ upload tài liệu dùng chung hoặc tài liệu của lớp đang quản lý");
+        }
+        if (role === "TEACHER") {
+            if (subjectId === null) return deny(403, "Giảng viên phải chọn môn phụ trách");
+            const [assigned] = await pool.query(
+                "SELECT 1 FROM subject_teachers WHERE subject_id = ? AND teacher_id = ?",
                 [subjectId, req.user.userId]
             );
-
-            if (!assignments.length) {
-                await removeUploadedFile();
-
-                return res.status(403).json({
-                    success: false,
-                    message: "Bạn không được phân công phụ trách môn học này"
-                });
-            }
-
-        } else {
-            await removeUploadedFile();
-
-            return res.status(403).json({
-                success: false,
-                message: "Bạn không có quyền upload tài liệu"
-            });
+            if (!assigned.length) return deny(403, "Bạn không phụ trách môn này");
         }
+        if (req.file.size > 200 * 1024 * 1024) return deny(400, "PDF tối đa 200 MB");
+        if (student) {
+            // Sinh viên không được tự đặt nguồn chính thức hoặc quyền duyệt.
+            if (visibility !== "PUBLIC" || source_type !== "SUPPLEMENTARY") {
+                return deny(400, "Đóng góp phải là tài liệu bổ sung công khai sau khi duyệt");
+            }
+            if (subjectId !== null) {
+                const [subjects] = await pool.query(
+                    `SELECT s.subject_id FROM subjects s
+                     WHERE s.subject_id = ? AND EXISTS (
+                       SELECT 1 FROM subject_teachers st JOIN users u ON u.user_id = st.teacher_id
+                       WHERE st.subject_id = s.subject_id AND u.role = 'TEACHER'
+                         AND u.status = 'ACTIVE' AND u.is_active = 1
+                     )`, [subjectId]
+                );
+                if (!subjects.length) return deny(400, "Môn học không tồn tại hoặc chưa có giảng viên kiểm duyệt");
+            }
+        }
+        if (contribution_note !== undefined &&
+            (typeof contribution_note !== "string" || contribution_note.trim().length > 2000)) {
+            return deny(400, "Ghi chú nguồn tài liệu tối đa 2000 ký tự");
+        }
+        const reviewStatus = student ? "PENDING" : "APPROVED";
+        const reviewerId = student ? null : req.user.userId;
 
         // -------------------------------
         // KIỂM TRA THÔNG TIN PHÂN LOẠI
@@ -505,13 +535,14 @@ const uploadDocument = async (req, res) => {
         //
         // Các giá trị mặc định của DB:
         // status = PENDING
-        // review_status = PENDING
+        // review_status phụ thuộc vai trò đã xác thực, không lấy từ client.
         // deleted_at = NULL
         const [result] = await pool.query(
             `INSERT INTO documents (
                 subject_id, uploaded_by, title, file_key, file_type,
-                file_size, visibility, document_type, source_type
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                file_size, visibility, document_type, source_type,
+                uploaded_role, contribution_note, review_status, reviewed_by, reviewed_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP))`,
             [
                 subjectId,
                 req.user.userId,
@@ -521,7 +552,12 @@ const uploadDocument = async (req, res) => {
                 req.file.size,
                 visibility,
                 document_type,
-                source_type
+                source_type,
+                role,
+                student ? (contribution_note?.trim() || null) : null,
+                reviewStatus,
+                reviewerId,
+                reviewerId
             ]
         );
 
@@ -541,7 +577,7 @@ const uploadDocument = async (req, res) => {
                 document_type,
                 source_type,
                 status: "PENDING",
-                review_status: "PENDING"
+                review_status: reviewStatus
             }
         });
 
@@ -571,7 +607,7 @@ const getDocumentDetails = async (req, res) => {
 
         const [rows] = await pool.query(
             `SELECT d.document_id, d.subject_id, s.subject_code,
-                    s.subject_name, d.uploaded_by,
+                    s.subject_name, d.uploaded_by, d.uploaded_role,
                     u.full_name AS uploader_name,
                     d.title, d.file_type, d.file_size, d.visibility,
                     d.document_type, d.source_type,
@@ -631,7 +667,7 @@ const downloadDocument = async (req, res) => {
         }
 
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id, title, file_key,
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role, title, file_key,
                     file_type, visibility, status, review_status
              FROM documents
              WHERE document_id = ?
@@ -836,7 +872,7 @@ const updateDocument = async (req, res) => {
         }
 
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id, title, visibility,
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role, title, visibility,
                     document_type, source_type
              FROM documents
              WHERE document_id = ?
@@ -876,14 +912,8 @@ const updateDocument = async (req, res) => {
             });
         }
 
-        // Bất kỳ thay đổi metadata nào cũng cần xét duyệt lại.
-        // Không thay đổi status xử lý RAG vì nội dung PDF không đổi.
-        updateParts.push(
-            "review_status = 'PENDING'",
-            "reviewed_by = NULL",
-            "reviewed_at = NULL",
-            "rejection_reason = NULL"
-        );
+        // Metadata do người quản lý sửa không thay đổi kết quả kiểm duyệt.
+        // Tài liệu PENDING/REJECTED vẫn không được công khai.
 
         params.push(documentId);
 
@@ -904,7 +934,7 @@ const updateDocument = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Cập nhật tài liệu thành công, đang chờ duyệt lại"
+            message: "Cập nhật tài liệu thành công"
         });
 
     } catch (error) {
@@ -934,7 +964,7 @@ const deleteDocument = async (req, res) => {
         }
 
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role
              FROM documents
              WHERE document_id = ?
                AND deleted_at IS NULL`,
@@ -1009,7 +1039,7 @@ const restoreDocument = async (req, res) => {
 
         // Chỉ tìm tài liệu đã xóa mềm.
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role
              FROM documents
              WHERE document_id = ?
                AND deleted_at IS NOT NULL`,
@@ -1030,21 +1060,10 @@ const restoreDocument = async (req, res) => {
             });
         }
 
-        // Khôi phục tài liệu:
-        // - Gỡ deleted_at.
-        // - Đưa review_status về PENDING.
-        // - Xóa thông tin kiểm duyệt trước đó.
-        // - Giữ nguyên status xử lý RAG.
-        //
-        // Dù tài liệu đã READY, nó vẫn chưa công khai cho Student
-        // cho đến khi được duyệt lại.
+        // Khôi phục trạng thái kiểm duyệt đã có; không tự duyệt tài liệu.
         const [result] = await pool.query(
             `UPDATE documents
-             SET deleted_at = NULL,
-                 review_status = 'PENDING',
-                 reviewed_by = NULL,
-                 reviewed_at = NULL,
-                 rejection_reason = NULL
+             SET deleted_at = NULL
              WHERE document_id = ?
                AND deleted_at IS NOT NULL`,
             [documentId]
@@ -1059,7 +1078,7 @@ const restoreDocument = async (req, res) => {
 
         return res.status(200).json({
             success: true,
-            message: "Khôi phục tài liệu thành công, đang chờ duyệt lại",
+            message: "Khôi phục tài liệu thành công",
             data: {
                 document_id: documentId
             }
@@ -1081,6 +1100,7 @@ const restoreDocument = async (req, res) => {
 
 // Giữ nguyên tên export vì document.routes.js đang sử dụng chúng.
 module.exports = {
+    canReadDocument, // Dùng chung quyền đọc cho ghi chú PDF.
     getPendingDocuments,
     getPublicDocuments,
     approveDocument,

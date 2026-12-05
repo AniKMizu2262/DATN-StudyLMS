@@ -34,9 +34,9 @@ const button = "kd-classroom__button";
 const quiet = `${button} kd-classroom__button--quiet`;
 const extensions = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g)$/i;
 const fileTypes = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.png,.jpg,.jpeg";
-const maxBytes = 10 * 1024 * 1024;
+const maxBytes = 200 * 1024 * 1024;
 const maxFiles = 5;
-const maxTotalBytes = 30 * 1024 * 1024;
+const maxTotalBytes = 200 * 1024 * 1024;
 function attachmentsOf(s: Submission | null): SubmissionFile[] {
   return s?.attachments ?? (s?.original_name && s.file_size ? [{ file_id: 1, original_name: s.original_name, file_size: s.file_size }] : []);
 }
@@ -118,8 +118,8 @@ function StudentDetail({ item, endpoint, token, archived, now, onSaved, onRefres
     if (busy || blockReason(item, archived, Date.now())) return;
     setError(""); setNotice("");
     if (!answer.trim() && !selectedCount) { setError("Hãy nhập nội dung hoặc chọn file bài làm."); return; }
-    if (selectedCount > maxFiles || selectedBytes > maxTotalBytes) { setError("Tối đa 5 tệp, tổng dung lượng 30 MB."); return; }
-    if (files.some(f => !f.size || f.size > maxBytes || !extensions.test(f.name) || f.name.length > 255)) { setError("Tệp không hợp lệ hoặc vượt quá 10 MB."); return; }
+    if (selectedCount > maxFiles || selectedBytes > maxTotalBytes) { setError("Tối đa 5 tệp, tổng dung lượng 200 MB."); return; }
+    if (files.some(f => !f.size || f.size > maxBytes || !extensions.test(f.name) || f.name.length > 255)) { setError("Tệp không hợp lệ hoặc vượt quá 200 MB."); return; }
     setBusy(true); onBusy(true);
     try {
       const payload = { answer_text: answer, keep_file_ids: keepIds };
@@ -154,21 +154,21 @@ function StudentDetail({ item, endpoint, token, archived, now, onSaved, onRefres
       <div className="kd-assignments__attachment"><strong><span className="material-symbols-outlined" aria-hidden="true">upload_file</span> Tệp bài làm</strong>
         {previousFiles.map(f => <label className="kd-assignments__checkbox kd-submissions__keep" key={f.file_id}><input type="checkbox" checked={keepIds.includes(f.file_id)} disabled={busy} onChange={e => {
           const checked = e.target.checked;
-          if (checked && (selectedCount >= maxFiles || selectedBytes + f.file_size > maxTotalBytes)) { setError("Tối đa 5 tệp, tổng dung lượng 30 MB."); return; }
+          if (checked && (selectedCount >= maxFiles || selectedBytes + f.file_size > maxTotalBytes)) { setError("Tối đa 5 tệp, tổng dung lượng 200 MB."); return; }
           setKeepIds(old => checked ? [...old, f.file_id] : old.filter(id => id !== f.file_id)); setError("");
         }} /> Giữ: {f.original_name} · {sizeText(f.file_size)}</label>)}
         <label>Chọn thêm tệp (tùy chọn)<input type="file" multiple accept={fileTypes} disabled={busy || selectedCount >= maxFiles} ref={fileInput} onChange={e => {
           const chosen = Array.from(e.currentTarget.files || []);
           e.currentTarget.value = "";
-          if (chosen.some(f => !f.size || f.size > maxBytes || !extensions.test(f.name) || f.name.length > 255)) { setError("Chỉ hỗ trợ tệp hợp lệ tối đa 10 MB mỗi tệp."); return; }
+          if (chosen.some(f => !f.size || f.size > maxBytes || !extensions.test(f.name) || f.name.length > 255)) { setError("Chỉ hỗ trợ tệp hợp lệ tối đa 200 MB mỗi tệp."); return; }
           const next = [...files];
           for (const f of chosen) if (!next.some(old => old.name === f.name && old.size === f.size && old.lastModified === f.lastModified)) next.push(f);
-          if (keptFiles.length + next.length > maxFiles || keptFiles.reduce((sum, f) => sum + f.file_size, 0) + next.reduce((sum, f) => sum + f.size, 0) > maxTotalBytes) { setError("Tối đa 5 tệp, tổng dung lượng 30 MB."); return; }
+          if (keptFiles.length + next.length > maxFiles || keptFiles.reduce((sum, f) => sum + f.file_size, 0) + next.reduce((sum, f) => sum + f.size, 0) > maxTotalBytes) { setError("Tối đa 5 tệp, tổng dung lượng 200 MB."); return; }
           setFiles(next); setError("");
         }} /></label>
         {files.map((f, i) => <div className="kd-assignments__file" key={`${f.name}:${f.size}:${f.lastModified}:${i}`}><span>{f.name} · {sizeText(f.size)}</span><button type="button" className={quiet} disabled={busy} onClick={() => { setFiles(old => old.filter((_, index) => index !== i)); setError(""); }}>Bỏ chọn</button></div>)}
-        <small>{selectedCount}/{maxFiles} tệp · {selectedBytes ? sizeText(selectedBytes) : "0 MB"} / 30 MB</small>
-        <small>PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP, PNG/JPG · tối đa 10 MB mỗi tệp. Chọn nhiều file cùng lúc hoặc bổ sung từng lượt.</small>
+        <small>{selectedCount}/{maxFiles} tệp · {selectedBytes ? sizeText(selectedBytes) : "0 MB"} / 200 MB</small>
+        <small>PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP, PNG/JPG · tối đa 200 MB mỗi tệp. Chọn nhiều file cùng lúc hoặc bổ sung từng lượt.</small>
       </div>
       <div className="kd-assignments__actions"><button type="submit" className={button} disabled={busy}>{busy ? "Đang nộp..." : current ? "Nộp lại bài" : "Nộp bài"}</button><button type="button" className={quiet} disabled={busy} onClick={onRefresh}>Tải lại dữ liệu</button></div>
     </form>}

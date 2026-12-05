@@ -42,7 +42,7 @@ const handleDocumentUpload = (req, res, next) => {
       if (error.code === "LIMIT_FILE_SIZE") {
         return res.status(400).json({
           success: false,
-          message: "File vượt quá dung lượng tối đa 500 MB",
+          message: "File PDF vượt quá dung lượng tối đa 200 MB",
         });
       }
 
@@ -68,10 +68,27 @@ const handleDocumentUpload = (req, res, next) => {
 router.post(
   "/upload",
   verifyToken,
-  managers,
+  allRoles,
   handleDocumentUpload,
   uploadDocument
 );
+
+// Danh sách đóng góp cá nhân, không cho client truyền user_id.
+router.get("/my-contributions", verifyToken, authorizeRoles("STUDENT"), async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT d.document_id, d.title, d.subject_id, s.subject_name,
+             d.review_status, d.status, d.rejection_reason, d.created_at,
+             d.contribution_note
+      FROM documents d LEFT JOIN subjects s ON s.subject_id = d.subject_id
+      WHERE d.uploaded_by = ? AND d.uploaded_role = 'STUDENT' AND d.deleted_at IS NULL
+      ORDER BY d.document_id DESC LIMIT 500`, [req.user.userId]);
+    return res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error("[MY CONTRIBUTIONS]", error.message);
+    return res.status(500).json({ success: false, message: "Không thể tải đóng góp" });
+  }
+});
 
 router.get(
   "/public",
@@ -102,10 +119,10 @@ router.get("/processable", verifyToken, managers, async (req, res) => {
         SELECT document_id, title, subject_id, visibility,
                status, review_status, created_at
         FROM documents
-        WHERE subject_id IS NULL AND review_status = 'APPROVED'
+        WHERE (subject_id IS NULL OR (uploaded_role = 'ADMIN' AND uploaded_by = ?)) AND review_status = 'APPROVED'
           AND status = 'PENDING' AND deleted_at IS NULL
         ORDER BY created_at DESC, document_id DESC LIMIT 500
-      `);
+      `, [userId]);
     } else if (
       role === "TEACHER" &&
       Number.isSafeInteger(userId) &&
@@ -159,7 +176,7 @@ router.get("/managed", verifyToken, managers, async (req, res) => {
       d.document_id, d.subject_id, s.subject_code, s.subject_name,
       d.title, d.file_type, d.file_size, d.visibility,
       d.status, d.review_status, d.created_at, d.reviewed_at,
-      d.rejection_reason
+      d.rejection_reason, d.uploaded_role
     `;
 
     let rows;
@@ -169,9 +186,9 @@ router.get("/managed", verifyToken, managers, async (req, res) => {
         SELECT ${columns}
         FROM documents AS d
         LEFT JOIN subjects AS s ON s.subject_id = d.subject_id
-        WHERE d.subject_id IS NULL AND d.deleted_at IS NULL
+        WHERE (d.subject_id IS NULL OR (d.uploaded_role = 'ADMIN' AND d.uploaded_by = ?)) AND d.deleted_at IS NULL
         ORDER BY d.created_at DESC, d.document_id DESC LIMIT 500
-      `);
+      `, [userId]);
     } else if (
       role === "TEACHER" &&
       Number.isSafeInteger(userId) &&
@@ -233,10 +250,10 @@ router.get("/trash", verifyToken, managers, async (req, res) => {
         SELECT ${columns}
         FROM documents AS d
         LEFT JOIN subjects AS s ON s.subject_id = d.subject_id
-        WHERE d.subject_id IS NULL
+        WHERE (d.subject_id IS NULL OR (d.uploaded_role = 'ADMIN' AND d.uploaded_by = ?))
           AND d.deleted_at IS NOT NULL
         ORDER BY d.deleted_at DESC, d.document_id DESC LIMIT 500
-      `);
+      `, [userId]);
     } else if (
       role === "TEACHER" &&
       Number.isSafeInteger(userId) &&
@@ -321,7 +338,7 @@ router.get("/accessible", verifyToken, allRoles, async (req, res) => {
 
     const [rows] = await pool.query(`
       SELECT d.document_id, d.subject_id, s.subject_code,
-             s.subject_name, d.title, d.visibility,
+             s.subject_name, d.title, d.visibility, d.uploaded_role,
              d.file_type, d.file_size, d.created_at
       FROM documents AS d
       LEFT JOIN subjects AS s ON s.subject_id = d.subject_id

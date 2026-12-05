@@ -103,8 +103,7 @@ const searchDocumentChunks = async (documentId, question, topK = 3) => {
     }
 
     // [01] Chỉ đọc chunk của tài liệu chưa xóa và đã READY.
-    // Không thêm điều kiện APPROVED vì giảng viên có quyền
-    // hỏi tài liệu PRIVATE/đang chờ duyệt lại khi đã READY.
+    // Chỉ dùng tài liệu APPROVED; tài liệu PRIVATE vẫn theo quyền truy cập.
     // Việc phân quyền từng người dùng nằm ở ragAccess.service.js.
     const [rows] = await pool.query(
         `SELECT
@@ -120,6 +119,7 @@ const searchDocumentChunks = async (documentId, question, topK = 3) => {
          WHERE c.document_id = ?
            AND d.deleted_at IS NULL
            AND d.status = 'READY'
+           AND d.review_status = 'APPROVED'
            AND e.model = ?
            AND e.dimension = ?`,
         [documentId, MODEL_NAME, EMBEDDING_DIM]

@@ -14,9 +14,10 @@ import AppLayout, {
 import RoleDashboard from "./pages/RoleDashboard";
 import SubjectsPage from "./pages/SubjectsPage";
 import DocumentsPage from "./pages/DocumentsPage";
-import CourseMaterialsPage from "./pages/CourseMaterialsPage";
 import StudentLibraryPage from "./pages/StudentLibraryPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import AdminOverviewPage from "./pages/AdminOverviewPage";
+import AdminHomePage from "./pages/AdminHomePage";
 import AdminTeacherRequestsPage from "./pages/AdminTeacherRequestsPage";
 import AccountSettingsPage from "./pages/AccountSettingsPage";
 
@@ -77,9 +78,10 @@ const VALID_PAGES: readonly AppPage[] = [
   "ai",
   "subjects",
   "documents",
-  "course-materials",
   "student-library",
   "admin-users",
+  "admin-statistics",
+  "admin-classrooms",
   "teacher-requests",
   "settings",
   "review",
@@ -99,6 +101,7 @@ function loadActivePage(): AppPage {
     }
 
     const saved = sessionStorage.getItem(PAGE_KEY);
+    if (saved === "course-materials") return "documents";
 
     if (
       saved &&
@@ -470,9 +473,6 @@ export default function App() {
   const canManageDocuments =
     role === "TEACHER" || role === "ADMIN";
 
-  const canManageCourseMaterials =
-    role === "TEACHER";
-
   const canBrowseStudentLibrary =
     role === "STUDENT";
 
@@ -484,7 +484,9 @@ export default function App() {
 
     if (
       page === "teacher-requests" ||
-      page === "admin-users"
+      page === "admin-users" ||
+      page === "admin-statistics" ||
+      page === "admin-classrooms"
     ) {
       return canManageUsers;
     }
@@ -496,10 +498,6 @@ export default function App() {
       page === "review"
     ) {
       return canManageDocuments;
-    }
-
-    if (page === "course-materials") {
-      return canManageCourseMaterials;
     }
 
     if (page === "student-library") {
@@ -557,6 +555,11 @@ export default function App() {
         ) : currentPage === "teacher-requests" &&
           canManageUsers ? (
           <AdminTeacherRequestsPage token={token} />
+        ) : currentPage === "dashboard" && canManageUsers ? (
+          <AdminHomePage token={token} fullName={user.full_name} onNavigate={handleNavigate} />
+        ) : currentPage === "admin-statistics" &&
+          canManageUsers ? (
+          <AdminOverviewPage token={token} />
         ) : currentPage === "admin-users" &&
           canManageUsers ? (
           <AdminUsersPage token={token} />
@@ -578,12 +581,6 @@ export default function App() {
               setActivePage("ai");
             }}
           />
-        ) : currentPage === "course-materials" &&
-          canManageCourseMaterials ? (
-          <CourseMaterialsPage
-            token={token}
-            role={user.role}
-          />
         ) : (
           currentPage === "documents" ||
           currentPage === "review"
@@ -599,6 +596,7 @@ export default function App() {
           />
         ) : (
           <RoleDashboard
+            classroomsOnly={currentPage === "admin-classrooms" && canManageUsers}
             user={user}
             onNavigate={handleNavigate}
             onOpenAssistant={canUseAi ? (documentId) => {

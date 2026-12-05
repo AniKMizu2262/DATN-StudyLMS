@@ -165,7 +165,7 @@ function parseFields(body, create) {
 }
 
 // A single optional attachment; stored transactionally with the assignment.
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 200 * 1024 * 1024;
 const ALLOWED_EXT = /\.(pdf|docx?|xlsx?|pptx?|txt|csv|zip|png|jpe?g)$/i;
 function validateAttachment(req) {
   if (!req.file) return null;
@@ -175,7 +175,7 @@ function validateAttachment(req) {
     fail(400, "Tên hoặc định dạng tệp không hợp lệ.");
   }
   if (!Buffer.isBuffer(req.file.buffer) || req.file.buffer.length < 1 || req.file.buffer.length > MAX_FILE_BYTES) {
-    fail(400, "Tệp phải có dữ liệu và không quá 10 MB.");
+    fail(400, "Tệp phải có dữ liệu và không quá 200 MB.");
   }
   return { name, size: req.file.buffer.length, bytes: req.file.buffer };
 }

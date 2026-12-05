@@ -173,7 +173,7 @@ export default function DocumentMetadataEditor({
       setDraft(null);
 
       setNotice(
-        "Đã cập nhật. Tài liệu cần được duyệt lại trước khi công khai."
+        "Đã cập nhật. Trạng thái kiểm duyệt được giữ nguyên."
       );
 
       // Tải lại thư viện, danh sách chờ duyệt và xử lý RAG.
@@ -253,8 +253,7 @@ export default function DocumentMetadataEditor({
                 color: "#526078",
               }}
             >
-              Khi lưu thay đổi, tài liệu sẽ chuyển về
-              trạng thái chờ duyệt lại.
+              Khi lưu thay đổi, trạng thái kiểm duyệt được giữ nguyên.
             </p>
           </div>
 

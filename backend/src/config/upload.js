@@ -26,9 +26,8 @@ const UPLOAD_DIR = path.resolve(
     "../../uploads/documents"
 );
 
-// Giữ mức 500 MB đang được dùng ở document.routes.js.
-// Có thể giảm sau khi thống nhất giới hạn với frontend.
-const MAX_FILE_SIZE = 500 * 1024 * 1024;
+// Giới hạn thống nhất cho cả ba vai trò và bộ xử lý PDF.
+const MAX_FILE_SIZE = 200 * 1024 * 1024;
 
 // ======================================================
 // [A] CẤU HÌNH NƠI LƯU FILE
@@ -179,10 +178,8 @@ const multerSingle = upload.single.bind(upload);
 
 upload.single = (fieldName) => {
 
-    const multerMiddleware = multerSingle(fieldName);
-
     return (req, res, next) => {
-
+        const multerMiddleware = multerSingle(fieldName);
         multerMiddleware(req, res, (error) => {
 
             // Lỗi từ Multer:

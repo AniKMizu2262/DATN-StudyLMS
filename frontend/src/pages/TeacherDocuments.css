@@ -1,0 +1,27 @@
+/* Quản lý tài liệu TEACHER: bố cục tổng hợp, dùng lại nút và form học liệu. */
+.kd-teacher-docs__header-actions,.kd-teacher-docs__end-actions,.kd-teacher-docs__actions {display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;}
+.kd-teacher-docs__summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+.kd-teacher-docs__stat {display:grid;gap:7px;padding:18px;background:#fff;border:1px solid #e9e5f2;border-radius:14px;}
+.kd-teacher-docs__stat .material-symbols-outlined {color:#7957bd;background:#f1ebfa;padding:8px;border-radius:9px;width:max-content;}
+.kd-teacher-docs__stat strong {font-size:27px;color:#242337;line-height:1.2;}
+.kd-teacher-docs__stat small,.kd-teacher-docs__info small {color:#77758b;font-size:12px;overflow-wrap:anywhere;}
+.kd-teacher-docs__tabs {display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e1dce9;}
+.kd-teacher-docs__tabs button {background:transparent;border:0;border-bottom:2px solid transparent;padding:12px 16px;font:inherit;font-size:14px;font-weight:700;color:#77758b;cursor:pointer;}
+.kd-teacher-docs__tabs button[aria-pressed="true"] {color:#6845a8;border-bottom-color:#7957bd;}
+.kd-teacher-docs__tabs button:disabled,.kd-teacher-docs__delete:disabled {opacity:.55;cursor:not-allowed;}
+.kd-teacher-docs__form-close {display:flex;justify-content:flex-end;margin-bottom:8px;}
+.kd-teacher-docs__filters {grid-template-columns:repeat(2,minmax(0,1fr));}
+.kd-teacher-docs__search {grid-column:1/-1;}
+.kd-teacher-docs__items {display:grid;gap:12px;margin-top:18px;}
+.kd-teacher-docs__item {padding:15px;border:1px solid #e8e4ef;background:#faf9fc;border-radius:12px;min-width:0;}
+.kd-teacher-docs__item-top {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.kd-teacher-docs__pdf-icon {font-size:28px;color:#c65363;}
+.kd-teacher-docs__info {display:grid;gap:5px;flex:1 1 200px;min-width:0;overflow-wrap:anywhere;}
+.kd-teacher-docs__actions {justify-content:space-between;margin-top:12px;}
+.kd-teacher-docs__actions > :first-child {flex:1 1 200px;min-width:0;}
+.kd-teacher-docs__delete {display:inline-flex;align-items:center;gap:5px;padding:9px 12px;border:1px solid #f0c5cc;border-radius:9px;background:#fff1f3;color:#b9384a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+.kd-teacher-docs__delete .material-symbols-outlined {font-size:18px;}
+.kd-teacher-docs__confirm {margin-top:12px;padding:12px;border:1px solid #f0c5cc;border-radius:10px;background:#fff7f7;}
+.kd-teacher-docs__confirm p {margin:0 0 10px;}
+.kd-teacher-docs__danger-text {color:#b9384a!important;}
+@media(max-width:700px) {.kd-teacher-docs__summary {grid-template-columns:1fr;gap:8px}.kd-teacher-docs__filters {grid-template-columns:1fr}.kd-documents__header {flex-wrap:wrap}.kd-teacher-docs__tabs button {padding:10px 9px}.kd-teacher-docs__item-top {align-items:flex-start}}

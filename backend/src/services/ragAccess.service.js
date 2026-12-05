@@ -136,6 +136,7 @@ const checkDocumentRagAccess = async (documentId, user) => {
           -- Tài liệu phải xử lý xong PDF và embedding.
           -- Điều kiện này áp dụng cho mọi vai trò.
           AND d.status = 'READY'
+          AND d.review_status = 'APPROVED'
 
           AND (
 

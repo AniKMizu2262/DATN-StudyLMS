@@ -7,9 +7,10 @@ export type AppPage =
   | "ai"
   | "subjects"
   | "documents"
-  | "course-materials"
   | "student-library"
   | "admin-users"
+  | "admin-statistics"
+  | "admin-classrooms"
   | "teacher-requests"
   | "settings"
   | "review";
@@ -94,11 +95,6 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       page: "documents",
     },
     {
-      label: "Học liệu theo môn",
-      icon: "library_books",
-      page: "course-materials",
-    },
-    {
       label: "Trợ lý AI",
       icon: "auto_awesome",
       page: "ai",
@@ -127,13 +123,14 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       page: "teacher-requests",
     },
     {
-      label: "Phân quyền",
-      icon: "admin_panel_settings",
-    },
-    {
       label: "Môn học",
       icon: "school",
       page: "subjects",
+    },
+    {
+      label: "Lớp học",
+      icon: "class",
+      page: "admin-classrooms",
     },
     {
       label: "Tài liệu dùng chung",
@@ -143,6 +140,7 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
     {
       label: "Thống kê",
       icon: "bar_chart",
+      page: "admin-statistics",
     },
     {
       label: "Cài đặt",
@@ -181,11 +179,14 @@ function getPageTitle(
         ? "Tài liệu dùng chung"
         : "Quản lý tài liệu";
 
-    case "course-materials":
-      return "Học liệu theo môn";
-
     case "student-library":
       return "Thư viện tài liệu";
+
+    case "admin-classrooms":
+      return "Quản lý lớp học";
+
+    case "admin-statistics":
+      return "Thống kê hệ thống";
 
     case "admin-users":
       return "Quản lý người dùng";

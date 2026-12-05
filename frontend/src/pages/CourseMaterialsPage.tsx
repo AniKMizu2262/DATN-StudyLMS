@@ -1,1153 +1,143 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { apiRequest } from "../services/api";
 import DocumentMetadataEditor from "../components/DocumentMetadataEditor";
-import "./DocumentsPage.css";
+import "./TeacherDocuments.css";
 
-type ApiResponse<T = unknown> = {
-  success: boolean;
-  message?: string;
-  data?: T;
-};
-
-type Subject = {
-  subject_id: number;
-  subject_code: string;
-  subject_name: string;
-};
-
+type Subject = { subject_id: number; subject_code: string; subject_name: string };
 type Material = {
   document_id: number;
   subject_id: number | null;
+  subject_name?: string | null;
   title: string;
-  visibility: string;
+  visibility?: string;
   status: string;
   review_status: string;
   rejection_reason?: string | null;
-  created_at?: string | null;
   deleted_at?: string | null;
 };
-
+type Filter = "ALL" | "READY" | "PENDING" | "PROCESS" | "FAILED" | "REJECTED";
 type Props = {
   token: string;
-  role: string;
+  view: "active" | "trash";
+  subjects: Subject[];
+  documents: Material[];
+  trashed: Material[];
+  loading: boolean;
+  loadError: string;
+  busy: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onRefresh: () => void;
+  onProcess: (id: number) => void;
+  onOpenPdf: (doc: Material) => void;
 };
 
-type Filter = "ALL" | "READY" | "PENDING" | "REJECTED";
-type View = "active" | "trash";
-
-// ======================================================
-// HELPERS
-// ======================================================
-
-function getList<T>(value: unknown): T[] {
-  if (Array.isArray(value)) {
-    return value as T[];
-  }
-
-  if (value && typeof value === "object") {
-    const object = value as Record<string, unknown>;
-
-    for (const key of [
-      "subjects",
-      "documents",
-      "items",
-      "rows",
-      "results",
-    ]) {
-      if (Array.isArray(object[key])) {
-        return object[key] as T[];
-      }
-    }
-  }
-
-  throw new Error("API trả về danh sách không hợp lệ.");
+function reviewLabel(doc: Material) {
+  if (doc.review_status === "REJECTED") return "Đã từ chối";
+  if (doc.review_status === "PENDING") return "Chờ kiểm duyệt";
+  const states: Record<string, string> = {
+    READY: "RAG sẵn sàng", PENDING: "Chờ RAG", PROCESSING: "Đang xử lý RAG", FAILED: "RAG thất bại",
+  };
+  return doc.review_status === "APPROVED"
+    ? `Đã duyệt · ${states[doc.status] || doc.status}`
+    : `${doc.review_status} · ${doc.status}`;
 }
 
-function reviewLabel(doc: Material): string {
-  if (doc.review_status === "REJECTED") {
-    return "Đã từ chối";
-  }
-
-  if (doc.review_status === "PENDING") {
-    return "Chờ duyệt";
-  }
-
-  if (
-    doc.review_status === "APPROVED" &&
-    doc.status === "READY"
-  ) {
-    return "Đã duyệt · RAG sẵn sàng";
-  }
-
-  if (doc.review_status === "APPROVED") {
-    return "Đã duyệt · Chờ RAG";
-  }
-
-  return `${doc.review_status} · ${doc.status}`;
-}
-
-function dateText(value?: string | null): string {
-  if (!value) return "—";
-
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString("vi-VN");
-}
-
-// ======================================================
-// DAY22 - QUẢN LÝ HỌC LIỆU THEO MÔN
-// ======================================================
-
+// Kho học liệu và thùng rác dùng chung dữ liệu của trang Quản lý tài liệu.
 export default function CourseMaterialsPage({
-  token,
-  role,
+  token, view, subjects, documents, trashed, loading, loadError, busy,
+  onBusyChange, onRefresh, onProcess, onOpenPdf,
 }: Props) {
-  const teacher = role === "TEACHER";
+  const [subjectId, setSubjectId] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("ALL");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const trash = view === "trash";
+  const source = trash ? trashed : documents;
+  const subjectNames = useMemo(() => new Map(subjects.map(s => [s.subject_id, s.subject_name])), [subjects]);
+  const visible = useMemo(() => {
+    const term = query.trim().toLocaleLowerCase("vi");
+    return source.filter(doc => {
+      if (subjectId && String(doc.subject_id) !== subjectId) return false;
+      if (term && !doc.title.toLocaleLowerCase("vi").includes(term)) return false;
+      if (trash || filter === "ALL") return true;
+      if (filter === "PENDING" || filter === "REJECTED") return doc.review_status === filter;
+      return doc.review_status === "APPROVED" && doc.status === (filter === "PROCESS" ? "PENDING" : filter);
+    }).sort((a,b) => b.document_id - a.document_id);
+  }, [source, subjectId, query, filter, trash]);
 
-  const [subjects, setSubjects] =
-    useState<Subject[]>([]);
-
-  const [documents, setDocuments] =
-    useState<Material[]>([]);
-
-  const [trashed, setTrashed] =
-    useState<Material[]>([]);
-
-  const [subjectId, setSubjectId] =
-    useState("");
-
-  const [view, setView] =
-    useState<View>("active");
-
-  const [query, setQuery] =
-    useState("");
-
-  const [filter, setFilter] =
-    useState<Filter>("ALL");
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [reloadKey, setReloadKey] =
-    useState(0);
-
-  const [openingId, setOpeningId] =
-    useState<number | null>(null);
-
-  const [busyId, setBusyId] =
-    useState<number | null>(null);
-
-  const [confirmDeleteId, setConfirmDeleteId] =
-    useState<number | null>(null);
-
-  const [error, setError] =
-    useState("");
-
-  const [notice, setNotice] =
-    useState("");
-
-  const refresh = () => {
-    setReloadKey((value) => value + 1);
-  };
-
-  // ====================================================
-  // [01] LOAD MÔN HỌC, TÀI LIỆU VÀ THÙNG RÁC
-  // ====================================================
-
-  useEffect(() => {
-    if (!teacher) {
-      setLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const load = async () => {
-      setLoading(true);
-      setError("");
-
-      try {
-        const [
-          subjectResponse,
-          managedResponse,
-          trashResponse,
-        ] = await Promise.all([
-          apiRequest<ApiResponse>(
-            "/subjects/mine",
-            {
-              token,
-              method: "GET",
-              signal: controller.signal,
-            }
-          ),
-
-          apiRequest<ApiResponse>(
-            "/documents/managed",
-            {
-              token,
-              method: "GET",
-              signal: controller.signal,
-            }
-          ),
-
-          apiRequest<ApiResponse>(
-            "/documents/trash",
-            {
-              token,
-              method: "GET",
-              signal: controller.signal,
-            }
-          ),
-        ]);
-
-        if (controller.signal.aborted) return;
-
-        if (
-          !subjectResponse.success ||
-          !managedResponse.success ||
-          !trashResponse.success
-        ) {
-          throw new Error(
-            subjectResponse.message ||
-              managedResponse.message ||
-              trashResponse.message ||
-              "Không tải được học liệu."
-          );
-        }
-
-        const subjectList = getList<Subject>(
-          subjectResponse.data
-        );
-
-        setSubjects(subjectList);
-
-        setDocuments(
-          getList<Material>(managedResponse.data)
-        );
-
-        setTrashed(
-          getList<Material>(trashResponse.data)
-        );
-
-        setSubjectId((previous) =>
-          subjectList.some(
-            (subject) =>
-              String(subject.subject_id) === previous
-          )
-            ? previous
-            : subjectList.length > 0
-              ? String(subjectList[0].subject_id)
-              : ""
-        );
-      } catch (err) {
-        if (!controller.signal.aborted) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Không tải được dữ liệu."
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void load();
-
-    return () => controller.abort();
-  }, [teacher, token, reloadKey]);
-
-  // ====================================================
-  // [02] TÀI LIỆU THEO MÔN
-  // ====================================================
-
-  const selectedSubject = subjects.find(
-    (subject) =>
-      String(subject.subject_id) === subjectId
-  );
-
-  const activeInSubject = useMemo(
-    () =>
-      documents.filter(
-        (doc) =>
-          String(doc.subject_id) === subjectId
-      ),
-    [documents, subjectId]
-  );
-
-  const trashInSubject = useMemo(
-    () =>
-      trashed.filter(
-        (doc) =>
-          String(doc.subject_id) === subjectId
-      ),
-    [trashed, subjectId]
-  );
-
-  // ====================================================
-  // [03] TÌM KIẾM VÀ LỌC
-  // ====================================================
-
-  const visibleDocuments = useMemo(() => {
-    const keyword = query
-      .trim()
-      .toLocaleLowerCase("vi");
-
-    const source =
-      view === "trash"
-        ? trashInSubject
-        : activeInSubject;
-
-    return source
-      .filter((doc) => {
-        const matchesName =
-          !keyword ||
-          doc.title
-            .toLocaleLowerCase("vi")
-            .includes(keyword);
-
-        const matchesStatus =
-          view === "trash" ||
-          filter === "ALL" ||
-          (filter === "READY" &&
-            doc.review_status === "APPROVED" &&
-            doc.status === "READY") ||
-          (filter === "PENDING" &&
-            doc.review_status === "PENDING") ||
-          (filter === "REJECTED" &&
-            doc.review_status === "REJECTED");
-
-        return matchesName && matchesStatus;
-      })
-      .sort(
-        (a, b) =>
-          b.document_id - a.document_id
-      );
-  }, [
-    query,
-    filter,
-    view,
-    activeInSubject,
-    trashInSubject,
-  ]);
-
-  // ====================================================
-  // [04] MỞ PDF BẰNG JWT
-  // ====================================================
-
-  const openPdf = async (
-    documentId: number
-  ) => {
-    if (
-      openingId !== null ||
-      busyId !== null
-    ) {
-      return;
-    }
-
-    const tab = window.open("", "_blank");
-
-    if (tab) {
-      tab.document.title = "Kdocument - PDF";
-      tab.document.body.textContent =
-        "Đang tải PDF...";
-    }
-
-    setOpeningId(documentId);
-    setError("");
-
-    try {
-      const response = await fetch(
-        `/api/documents/${documentId}/download`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        const body: unknown = await response
-          .json()
-          .catch(() => null);
-
-        const message =
-          body &&
-          typeof body === "object" &&
-          "message" in body &&
-          typeof body.message === "string"
-            ? body.message
-            : `Không mở được PDF (HTTP ${response.status}).`;
-
-        throw new Error(message);
-      }
-
-      const url = URL.createObjectURL(
-        await response.blob()
-      );
-
-      if (tab && !tab.closed) {
-        tab.location.href = url;
-      } else {
-        const link =
-          document.createElement("a");
-
-        link.href = url;
-        link.download =
-          `Kdocument-${documentId}.pdf`;
-
-        document.body.append(link);
-        link.click();
-        link.remove();
-      }
-
-      window.setTimeout(
-        () => URL.revokeObjectURL(url),
-        120000
-      );
-    } catch (err) {
-      if (tab && !tab.closed) {
-        tab.close();
-      }
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Không mở được PDF."
-      );
-    } finally {
-      setOpeningId(null);
-    }
-  };
-
-  // ====================================================
-  // [05] XÓA MỀM TÀI LIỆU
-  // ====================================================
-
-  const deleteMaterial = async (
-    doc: Material
-  ) => {
-    if (
-      busyId !== null ||
-      confirmDeleteId !== doc.document_id
-    ) {
-      return;
-    }
-
+  async function mutate(doc: Material, restore: boolean) {
+    if (busy || busyId !== null || (!restore && confirmDeleteId !== doc.document_id)) return;
     setBusyId(doc.document_id);
-    setError("");
-    setNotice("");
-
+    onBusyChange(true);
+    setError(""); setNotice("");
     try {
-      const response =
-        await apiRequest<ApiResponse>(
-          `/documents/${doc.document_id}`,
-          {
-            token,
-            method: "DELETE",
-          }
-        );
-
-      if (!response.success) {
-        throw new Error(
-          response.message ||
-            "Không thể xóa tài liệu."
-        );
-      }
-
+      const result = await apiRequest<{ success: boolean; message?: string }>(
+        `/documents/${doc.document_id}${restore ? "/restore" : ""}`,
+        { token, method: restore ? "PATCH" : "DELETE" },
+      );
+      if (!result.success) throw new Error(result.message || "Không thể cập nhật tài liệu.");
       setConfirmDeleteId(null);
-
-      setNotice(
-        `Đã chuyển “${doc.title}” vào thùng rác. Có thể khôi phục sau.`
-      );
-
-      refresh();
+      setNotice(restore ? `Đã khôi phục “${doc.title}”.` : `Đã chuyển “${doc.title}” vào thùng rác.`);
+      onRefresh();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Xóa tài liệu thất bại."
-      );
+      setError(err instanceof Error ? err.message : "Không thể cập nhật tài liệu.");
     } finally {
       setBusyId(null);
+      onBusyChange(false);
     }
-  };
-
-  // ====================================================
-  // [06] KHÔI PHỤC TÀI LIỆU
-  // ====================================================
-
-  const restoreMaterial = async (
-    doc: Material
-  ) => {
-    if (busyId !== null) return;
-
-    setBusyId(doc.document_id);
-    setError("");
-    setNotice("");
-
-    try {
-      const response =
-        await apiRequest<ApiResponse>(
-          `/documents/${doc.document_id}/restore`,
-          {
-            token,
-            method: "PATCH",
-          }
-        );
-
-      if (!response.success) {
-        throw new Error(
-          response.message ||
-            "Không thể khôi phục tài liệu."
-        );
-      }
-
-      setNotice(
-        `Đã khôi phục “${doc.title}”. Tài liệu chuyển sang chờ duyệt lại.`
-      );
-
-      refresh();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Khôi phục thất bại."
-      );
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  // ====================================================
-  // [07] KIỂM TRA VAI TRÒ
-  // ====================================================
-
-  if (!teacher) {
-    return (
-      <section className="kd-documents">
-        <p className="kd-documents__error">
-          Chỉ giảng viên được quản lý
-          học liệu theo môn.
-        </p>
-      </section>
-    );
   }
 
-  // ====================================================
-  // [08] GIAO DIỆN CHÍNH
-  // ====================================================
-
-  return (
-    <section className="kd-documents">
-      <div className="kd-documents__header">
-        <div>
-          <div className="kd-documents__eyebrow">
-            KDOCUMENT LMS · DAY22
+  return <div className="kd-documents__panel kd-teacher-docs__library">
+    <div className="kd-documents__panel-heading">
+      <div><h3><span className="material-symbols-outlined">{trash ? "delete_outline" : "folder_open"}</span>{trash ? "Thùng rác" : "Kho học liệu"}</h3>
+      <p className="kd-documents__hint">{trash ? "Khôi phục tài liệu đã xóa, giữ nguyên trạng thái kiểm duyệt." : "Tìm kiếm, đọc PDF, chỉnh sửa và xử lý học liệu theo môn phụ trách."}</p></div>
+      <span className="kd-documents__count">{loading || loadError ? "—" : `${visible.length}/${source.length}`} tài liệu</span>
+    </div>
+    {notice && <p className="kd-documents__notice" role="status">{notice}</p>}
+    {(loadError || error) && <p className="kd-documents__error" role="alert">{loadError || error}</p>}
+    <div className="kd-teacher-docs__filters kd-documents__form">
+      <label className="kd-documents__field"><span>Môn học</span><select value={subjectId} onChange={e => { setSubjectId(e.target.value); setConfirmDeleteId(null); }} disabled={busy}>
+        <option value="">Tất cả môn phụ trách</option>
+        {subjects.map(s => <option key={s.subject_id} value={s.subject_id}>{s.subject_code} · {s.subject_name}</option>)}
+      </select></label>
+      {!trash && <label className="kd-documents__field"><span>Trạng thái</span><select value={filter} onChange={e => {setFilter(e.target.value as Filter); setConfirmDeleteId(null);}} disabled={busy}>
+        <option value="ALL">Tất cả trạng thái</option><option value="READY">RAG sẵn sàng</option><option value="PROCESS">Đã duyệt · Chờ RAG</option><option value="FAILED">RAG thất bại</option><option value="PENDING">Chờ kiểm duyệt</option><option value="REJECTED">Đã từ chối</option>
+      </select></label>}
+      <label className="kd-documents__field kd-teacher-docs__search"><span>Tìm tài liệu</span><input value={query} onChange={e => {setQuery(e.target.value); setConfirmDeleteId(null);}} placeholder="Nhập tên tài liệu..." /></label>
+    </div>
+    {loading && <p className="kd-documents__hint">Đang tải tài liệu...</p>}
+    {!loading && !loadError && visible.length === 0 && <p className="kd-documents__empty">{trash ? "Không có tài liệu trong thùng rác phù hợp." : "Không có tài liệu phù hợp."}</p>}
+    {!loading && !loadError && <div className="kd-teacher-docs__items">
+      {visible.map(doc => <article className="kd-teacher-docs__item" key={doc.document_id}>
+        <div className="kd-teacher-docs__item-top">
+          <span className="material-symbols-outlined kd-teacher-docs__pdf-icon">picture_as_pdf</span>
+          <div className="kd-teacher-docs__info">
+            <strong>{doc.title}</strong>
+            <small>{doc.subject_name || (doc.subject_id == null ? "Dùng chung" : subjectNames.get(doc.subject_id) || `Môn #${doc.subject_id}`)} · #{doc.document_id} · {doc.visibility === "PUBLIC" ? "Công khai" : "Theo môn"}</small>
+            <span className="kd-documents__state">{reviewLabel(doc)}</span>
+            {trash && doc.deleted_at && <small>Đã xóa: {new Date(doc.deleted_at).toLocaleString("vi-VN")}</small>}
+            {!trash && doc.review_status === "REJECTED" && doc.rejection_reason && <small className="kd-teacher-docs__danger-text">Lý do: {doc.rejection_reason}</small>}
           </div>
-
-          <h2>Học liệu theo môn</h2>
-
-          <p>
-            Chọn môn, sửa thông tin, xóa mềm
-            hoặc khôi phục học liệu.
-          </p>
+          {trash ? <button type="button" className="kd-documents__primary" disabled={busy || busyId !== null} onClick={() => void mutate(doc, true)}>{busyId === doc.document_id ? "Đang khôi phục..." : "Khôi phục"}</button> : <button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => onOpenPdf(doc)}>Xem PDF</button>}
         </div>
-
-        <button
-          type="button"
-          className="kd-documents__secondary"
-          onClick={refresh}
-          disabled={
-            loading || busyId !== null
-          }
-        >
-          <span className="material-symbols-outlined">
-            refresh
-          </span>
-          Làm mới
-        </button>
-      </div>
-
-      {notice && (
-        <p
-          className="kd-documents__notice"
-          role="status"
-        >
-          {notice}
-        </p>
-      )}
-
-      {error && (
-        <p
-          className="kd-documents__error"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-
-      {loading && (
-        <p className="kd-documents__hint">
-          Đang tải môn học và tài liệu...
-        </p>
-      )}
-
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 18,
-          alignItems: "flex-start",
-        }}
-      >
-        {/* ============================================ */}
-        {/* DANH SÁCH MÔN PHỤ TRÁCH */}
-        {/* ============================================ */}
-
-        <aside
-          className="kd-documents__panel"
-          style={{
-            flex: "1 1 220px",
-            maxWidth: 320,
-            minWidth: 0,
-          }}
-        >
-          <h3>
-            <span className="material-symbols-outlined">
-              school
-            </span>
-            Môn phụ trách
-          </h3>
-
-          {!loading &&
-            subjects.length === 0 && (
-              <p className="kd-documents__empty">
-                Chưa được phân công môn học nào.
-              </p>
-            )}
-
-          <div
-            style={{
-              display: "grid",
-              gap: 8,
-            }}
-          >
-            {subjects.map((subject) => {
-              const active =
-                String(subject.subject_id) ===
-                subjectId;
-
-              const count =
-                documents.filter(
-                  (doc) =>
-                    doc.subject_id ===
-                    subject.subject_id
-                ).length;
-
-              const deletedCount =
-                trashed.filter(
-                  (doc) =>
-                    doc.subject_id ===
-                    subject.subject_id
-                ).length;
-
-              return (
-                <button
-                  key={subject.subject_id}
-                  type="button"
-                  disabled={
-                    loading || busyId !== null
-                  }
-                  aria-pressed={active}
-                  onClick={() => {
-                    setSubjectId(
-                      String(subject.subject_id)
-                    );
-
-                    setQuery("");
-                    setFilter("ALL");
-                    setConfirmDeleteId(null);
-                  }}
-                  style={{
-                    textAlign: "left",
-                    padding: 12,
-                    borderRadius: 10,
-                    cursor: "pointer",
-                    border: active
-                      ? "1px solid #2563eb"
-                      : "1px solid #dce3ed",
-                    background: active
-                      ? "#eff6ff"
-                      : "#fff",
-                    color: "#1f2937",
-                    display: "grid",
-                    gap: 4,
-                  }}
-                >
-                  <strong>
-                    {subject.subject_code}
-                  </strong>
-
-                  <span
-                    style={{
-                      fontSize: 13,
-                    }}
-                  >
-                    {subject.subject_name}
-                  </span>
-
-                  <small
-                    style={{
-                      color: "#64748b",
-                    }}
-                  >
-                    {count} tài liệu ·{" "}
-                    {deletedCount} trong thùng rác
-                  </small>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* ============================================ */}
-        {/* TÀI LIỆU CỦA MÔN ĐANG CHỌN */}
-        {/* ============================================ */}
-
-        <div
-          className="kd-documents__panel"
-          style={{
-            flex: "3 1 420px",
-            minWidth: 0,
-          }}
-        >
-          <div className="kd-documents__panel-heading">
-            <div>
-              <h3>
-                <span className="material-symbols-outlined">
-                  folder_open
-                </span>
-
-                {selectedSubject
-                  ? selectedSubject.subject_name
-                  : "Tài liệu của môn học"}
-              </h3>
-
-              <p className="kd-documents__hint">
-                {selectedSubject
-                  ? `${selectedSubject.subject_code} · ${activeInSubject.length} đang dùng · ${trashInSubject.length} đã xóa`
-                  : "Chọn môn học ở bên trái."}
-              </p>
+        {!trash && <>
+          <div className="kd-teacher-docs__actions">
+            <DocumentMetadataEditor token={token} documentId={doc.document_id} disabled={busy} onSaved={onRefresh} />
+            <div className="kd-teacher-docs__end-actions">
+              {doc.review_status === "APPROVED" && ["PENDING", "FAILED"].includes(doc.status) && <button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => onProcess(doc.document_id)}>Xử lý RAG</button>}
+              <button type="button" className="kd-teacher-docs__delete" disabled={busy} onClick={() => setConfirmDeleteId(doc.document_id)}><span className="material-symbols-outlined">delete_outline</span> Xóa tài liệu</button>
             </div>
           </div>
-
-          {/* ========================================== */}
-          {/* TAB HỌC LIỆU / THÙNG RÁC */}
-          {/* ========================================== */}
-
-          <div
-            style={{
-              display: "flex",
-              gap: 8,
-              flexWrap: "wrap",
-              marginBottom: 14,
-            }}
-          >
-            <button
-              type="button"
-              className={
-                view === "active"
-                  ? "kd-documents__primary"
-                  : "kd-documents__secondary"
-              }
-              aria-pressed={
-                view === "active"
-              }
-              onClick={() => {
-                setView("active");
-                setConfirmDeleteId(null);
-              }}
-            >
-              Học liệu ({activeInSubject.length})
-            </button>
-
-            <button
-              type="button"
-              className={
-                view === "trash"
-                  ? "kd-documents__primary"
-                  : "kd-documents__secondary"
-              }
-              aria-pressed={
-                view === "trash"
-              }
-              onClick={() => {
-                setView("trash");
-                setConfirmDeleteId(null);
-              }}
-            >
-              <span className="material-symbols-outlined">
-                delete
-              </span>
-              Thùng rác ({trashInSubject.length})
-            </button>
-          </div>
-
-          {/* ========================================== */}
-          {/* TÌM KIẾM / LỌC */}
-          {/* ========================================== */}
-
-          <div className="kd-documents__form">
-            <label className="kd-documents__field">
-              <span>Tìm tài liệu</span>
-
-              <input
-                value={query}
-                onChange={(event) =>
-                  setQuery(event.target.value)
-                }
-                placeholder="Nhập tên tài liệu..."
-                disabled={
-                  !selectedSubject || loading
-                }
-              />
-            </label>
-
-            {view === "active" && (
-              <label className="kd-documents__field">
-                <span>Trạng thái</span>
-
-                <select
-                  value={filter}
-                  onChange={(event) =>
-                    setFilter(
-                      event.target.value as Filter
-                    )
-                  }
-                  disabled={
-                    !selectedSubject || loading
-                  }
-                >
-                  <option value="ALL">
-                    Tất cả
-                  </option>
-
-                  <option value="READY">
-                    Đã duyệt · READY
-                  </option>
-
-                  <option value="PENDING">
-                    Chờ duyệt
-                  </option>
-
-                  <option value="REJECTED">
-                    Đã từ chối
-                  </option>
-                </select>
-              </label>
-            )}
-          </div>
-
-          {!loading &&
-            selectedSubject &&
-            visibleDocuments.length === 0 && (
-              <p className="kd-documents__empty">
-                {view === "trash"
-                  ? "Thùng rác của môn này đang trống."
-                  : "Không có tài liệu phù hợp."}
-              </p>
-            )}
-
-          {/* ========================================== */}
-          {/* DANH SÁCH TÀI LIỆU */}
-          {/* ========================================== */}
-
-          <div
-            style={{
-              display: "grid",
-              gap: 12,
-              marginTop: 14,
-            }}
-          >
-            {!loading &&
-              visibleDocuments.map((doc) => (
-                <article
-                  key={doc.document_id}
-                  style={{
-                    padding: 16,
-                    border:
-                      "1px solid #e2e8f0",
-                    borderRadius: 12,
-                    background: "#fff",
-                    minWidth: 0,
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: 12,
-                      alignItems: "flex-start",
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span
-                      className="material-symbols-outlined"
-                      style={{
-                        color: "#d14c51",
-                        fontSize: 29,
-                      }}
-                    >
-                      picture_as_pdf
-                    </span>
-
-                    <div
-                      style={{
-                        flex: "1 1 220px",
-                        minWidth: 0,
-                        display: "grid",
-                        gap: 6,
-                      }}
-                    >
-                      <strong
-                        style={{
-                          overflowWrap: "anywhere",
-                        }}
-                      >
-                        {doc.title}
-                      </strong>
-
-                      <small>
-                        #{doc.document_id}
-                        {" · "}
-                        {doc.visibility === "PUBLIC"
-                          ? "Công khai"
-                          : "Theo môn"}
-                      </small>
-
-                      {view === "trash" ? (
-                        <small
-                          style={{
-                            color: "#b9384a",
-                          }}
-                        >
-                          Đã xóa:{" "}
-                          {dateText(doc.deleted_at)}
-                        </small>
-                      ) : (
-                        <>
-                          <span className="kd-documents__state">
-                            {reviewLabel(doc)}
-                          </span>
-
-                          {doc.review_status ===
-                            "REJECTED" &&
-                            doc.rejection_reason && (
-                              <small
-                                style={{
-                                  color: "#b9384a",
-                                }}
-                              >
-                                Lý do từ chối:{" "}
-                                {doc.rejection_reason}
-                              </small>
-                            )}
-                        </>
-                      )}
-                    </div>
-
-                    {/* NÚT XEM / KHÔI PHỤC */}
-
-                    {view === "trash" ? (
-                      <button
-                        type="button"
-                        className="kd-documents__primary"
-                        disabled={busyId !== null}
-                        onClick={() =>
-                          void restoreMaterial(doc)
-                        }
-                      >
-                        {busyId === doc.document_id
-                          ? "Đang khôi phục..."
-                          : "Khôi phục"}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="kd-documents__secondary"
-                        disabled={
-                          openingId !== null ||
-                          busyId !== null
-                        }
-                        onClick={() =>
-                          void openPdf(
-                            doc.document_id
-                          )
-                        }
-                      >
-                        {openingId === doc.document_id
-                          ? "Đang mở..."
-                          : "Xem PDF"}
-                      </button>
-                    )}
-                  </div>
-
-                  {/* ================================== */}
-                  {/* CHỈNH SỬA VÀ XÓA MỀM */}
-                  {/* ================================== */}
-
-                  {view === "active" && (
-                    <>
-                      <div
-                        style={{
-                          display: "flex",
-                          gap: 10,
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                        }}
-                      >
-                        <div
-                          style={{
-                            flex: "1 1 220px",
-                            minWidth: 0,
-                          }}
-                        >
-                          <DocumentMetadataEditor
-                            token={token}
-                            documentId={
-                              doc.document_id
-                            }
-                            disabled={
-                              loading ||
-                              busyId !== null
-                            }
-                            onSaved={refresh}
-                          />
-                        </div>
-
-                        <button
-                          type="button"
-                          disabled={busyId !== null}
-                          onClick={() =>
-                            setConfirmDeleteId(
-                              doc.document_id
-                            )
-                          }
-                          style={{
-                            border:
-                              "1px solid #f0c5cc",
-                            borderRadius: 9,
-                            background: "#fff1f3",
-                            color: "#b9384a",
-                            padding: "10px 14px",
-                            cursor: "pointer",
-                            fontWeight: 600,
-                          }}
-                        >
-                          Xóa tài liệu
-                        </button>
-                      </div>
-
-                      {/* XÁC NHẬN TRƯỚC KHI XÓA */}
-
-                      {confirmDeleteId ===
-                        doc.document_id && (
-                        <div
-                          style={{
-                            marginTop: 12,
-                            padding: 12,
-                            border:
-                              "1px solid #f0c5cc",
-                            borderRadius: 10,
-                            background: "#fff7f7",
-                          }}
-                        >
-                          <p
-                            style={{
-                              margin: "0 0 10px",
-                            }}
-                          >
-                            Chuyển{" "}
-                            <strong>
-                              {doc.title}
-                            </strong>{" "}
-                            vào thùng rác?
-                            Tài liệu sẽ không còn
-                            truy cập được, nhưng
-                            file PDF và dữ liệu
-                            RAG chưa bị xóa vật lý.
-                          </p>
-
-                          <div
-                            style={{
-                              display: "flex",
-                              gap: 8,
-                              flexWrap: "wrap",
-                            }}
-                          >
-                            <button
-                              type="button"
-                              className="kd-documents__secondary"
-                              disabled={
-                                busyId !== null
-                              }
-                              onClick={() =>
-                                setConfirmDeleteId(null)
-                              }
-                            >
-                              Hủy
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={
-                                busyId !== null
-                              }
-                              onClick={() =>
-                                void deleteMaterial(doc)
-                              }
-                              style={{
-                                border: 0,
-                                borderRadius: 9,
-                                background: "#b9384a",
-                                color: "#fff",
-                                padding:
-                                  "10px 14px",
-                                fontWeight: 700,
-                                cursor: "pointer",
-                              }}
-                            >
-                              {busyId ===
-                              doc.document_id
-                                ? "Đang xóa..."
-                                : "Xác nhận xóa mềm"}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </article>
-              ))}
-          </div>
-
-          <p
-            className="kd-documents__hint"
-            style={{
-              marginTop: 14,
-            }}
-          >
-            {view === "trash"
-              ? "Khôi phục tài liệu sẽ đưa trạng thái kiểm duyệt về PENDING. Cần duyệt lại trước khi công khai."
-              : "Chỉnh sửa metadata cũng đưa tài liệu về chờ duyệt. Xóa mềm có thể khôi phục từ Thùng rác."}
-          </p>
-        </div>
-      </div>
-    </section>
-  );
+          {confirmDeleteId === doc.document_id && <div className="kd-teacher-docs__confirm" role="alert">
+            <p>Chuyển <strong>{doc.title}</strong> vào thùng rác? File PDF và dữ liệu RAG vẫn được giữ để có thể khôi phục.</p>
+            <button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => setConfirmDeleteId(null)}>Hủy</button>{" "}
+            <button type="button" className="kd-teacher-docs__delete" disabled={busy} onClick={() => void mutate(doc, false)}>{busyId === doc.document_id ? "Đang xóa..." : "Xác nhận xóa"}</button>
+          </div>}
+        </>}
+      </article>)}
+    </div>}
+  </div>;
 }

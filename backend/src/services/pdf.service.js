@@ -18,7 +18,7 @@ const UPLOAD_DIR = path.resolve(
     "../../uploads/documents"
 );
 
-const MAX_PDF_SIZE = 20 * 1024 * 1024;
+const MAX_PDF_SIZE = 200 * 1024 * 1024;
 
 // [01] Chuẩn hóa văn bản nhưng KHÔNG xóa xuống dòng.
 const normalizeText = (text) => {
@@ -49,7 +49,7 @@ const extractPdfText = async (fileKey) => {
         fileInfo.size > MAX_PDF_SIZE
     ) {
         throw new Error(
-            "PDF rỗng hoặc vượt giới hạn 20 MB"
+            "PDF rỗng hoặc vượt giới hạn 200 MB"
         );
     }
 

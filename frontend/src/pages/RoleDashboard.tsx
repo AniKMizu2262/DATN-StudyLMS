@@ -8,6 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
 import ClassAssignmentsPanel from "./ClassAssignmentsPanel";
+import ClassPostsPanel from "./ClassPostsPanel";
 import { StudentAssignmentsPanel } from "./ClassSubmissionPanels";
 import type { AppPage } from "../components/layout/AppLayout";
 
@@ -24,6 +25,7 @@ interface DashboardUser {
 }
 
 interface RoleDashboardProps {
+  classroomsOnly?: boolean;
   user: DashboardUser;
   onNavigate: (page: AppPage) => void;
   onOpenAssistant?: (documentId: number) => void;
@@ -191,6 +193,7 @@ function isUserRole(role: string): role is UserRole {
 // ======================================================
 
 export default function RoleDashboard({
+  classroomsOnly = false,
   user,
   onNavigate,
   onOpenAssistant,
@@ -875,7 +878,7 @@ export default function RoleDashboard({
   // [12] ĐỌC PDF VÀ GHI CHÚ CÁ NHÂN
   // ====================================================
 
-  const openPdf = (doc: LearningDocument) => {
+  const openPdf = (doc: Pick<LearningDocument, "document_id" | "title">) => {
     if (!token || readingDocument) return;
     setError("");
     setReadingDocument({
@@ -904,6 +907,7 @@ export default function RoleDashboard({
     <div className="kd-dashboard kd-classroom">
       {/* Lời chào */}
 
+      {!classroomsOnly && (
       <section className="kd-dashboard__hero">
         <span className="kd-dashboard__eyebrow">
           KDOCUMENT LEARNING MANAGEMENT SYSTEM
@@ -921,6 +925,7 @@ export default function RoleDashboard({
               : "Quản lý lớp học, giảng viên và vận hành Kdocument."}
         </p>
       </section>
+      )}
 
       {/* Thông báo */}
 
@@ -1093,7 +1098,7 @@ export default function RoleDashboard({
                     setActiveTab("materials")
                   }
                 >
-                  Tài liệu học tập
+                  Bài đăng &amp; Học liệu
                 </button>
 
                 <button
@@ -1129,6 +1134,20 @@ export default function RoleDashboard({
 
               {activeTab === "materials" && (
                 <div className="kd-classroom__panel">
+                  <ClassPostsPanel
+                    key={`${user.user_id}:${classDetail.class_id}`}
+                    token={token}
+                    classId={classDetail.class_id}
+                    userId={user.user_id}
+                    manager={isManager}
+                    archived={classDetail.status === "ARCHIVED"}
+                    onOpenPdf={openPdf}
+                    onAsk={onOpenAssistant}
+                    onLibrary={role === "TEACHER" ? () => onNavigate("documents") : undefined}
+                  />
+                  <details className="kd-feed-legacy">
+                    <summary>Học liệu đã gắn trước đây ({documents.length})</summary>
+                    <div>
                   <div className="kd-classroom__heading">
                     <div>
                       <h3>Học liệu của lớp ({documents.length})</h3>
@@ -1240,6 +1259,8 @@ export default function RoleDashboard({
                       Quản lý kho tài liệu
                     </button>
                   )}
+                    </div>
+                  </details>
                 </div>
               )}
 
@@ -1345,7 +1366,7 @@ export default function RoleDashboard({
         <>
           {/* Công cụ quản trị */}
 
-          {role === "ADMIN" && (
+          {role === "ADMIN" && !classroomsOnly && (
             <section
               className="kd-classroom__admin-links"
               aria-label="Điều hướng quản trị"

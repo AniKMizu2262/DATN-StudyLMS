@@ -99,6 +99,9 @@ const hasProcessPermission = async (db, document, user) => {
     }
 
     const userId = Number(user.userId);
+    if (user.role === "ADMIN") {
+        return document.uploaded_role === "ADMIN" && Number(document.uploaded_by) === userId;
+    }
 
     // Tài liệu môn học:
     // Chỉ TEACHER được phân công mới được xử lý.
@@ -238,6 +241,8 @@ const processDocumentForRag = async (req, res) => {
             `SELECT
                 document_id,
                 subject_id,
+                uploaded_by,
+                uploaded_role,
                 file_key,
                 status,
                 review_status
@@ -439,6 +444,8 @@ const processDocumentForRag = async (req, res) => {
             `SELECT
                 document_id,
                 subject_id,
+                uploaded_by,
+                uploaded_role,
                 file_key,
                 status,
                 review_status

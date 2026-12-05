@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "../services/api";
 import "./SubjectDocumentsWidget.css";
+import SubjectPdfOpenButton from "../components/SubjectPdfOpenButton";
 
 // ======================================================
 // KDOCUMENT - TÀI LIỆU THEO MÔN HỌC
@@ -161,12 +162,13 @@ export default function SubjectDocumentsWidget({
           )}
 
           {!isLoading && !error && documents.length > 0 && (
-            <div className="kd-subject-documents__list">
+            <div className="kd-subject-documents__list" data-kd-subject-doc-grid="true">
               {documents.map((document) => (
                 <div
                   key={document.document_id}
                   className="kd-subject-documents__item"
-                >
+                 data-kd-subject-pdf-row="true">
+              <div className="kd-subject-pdf-info">
                   <span className="material-symbols-outlined">
                     picture_as_pdf
                   </span>
@@ -194,7 +196,10 @@ export default function SubjectDocumentsWidget({
                       </span>
                     </div>
                   </div>
-                </div>
+                
+              </div>
+              <SubjectPdfOpenButton token={token} documentId={document.document_id} title={document.title} />
+            </div>
               ))}
             </div>
           )}
