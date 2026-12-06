@@ -1,5 +1,6 @@
+import { confirmAction } from "../components/confirmAction";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import SubjectDocumentsWidget from "./SubjectDocumentsWidget";
 import "./SubjectsPage.css";
@@ -127,6 +128,50 @@ export default function SubjectsPage({
     removingTeacherId !== null;
 
   const selectedSubjectId = selectedSubject?.subject_id ?? null;
+
+  const subjectEditorDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Đồng bộ vòng đời hộp thoại với trạng thái form thêm / sửa.
+  useEffect(() => {
+    if (!isAdmin || !isEditorOpen) return;
+    const dialog = subjectEditorDialogRef.current;
+    if (!dialog) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    if (!dialog.open) dialog.showModal();
+    document.body.style.overflow = "hidden";
+    dialog.querySelector<HTMLInputElement>("#subject-code")?.focus({ preventScroll: true });
+
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [isAdmin, isEditorOpen]);
+
+  const teacherDialogRef = useRef<HTMLDialogElement>(null);
+
+  // Mở hộp thoại gốc của trình duyệt với giao diện Kdocument.
+  // Hộp xác nhận gỡ giảng viên có thể mở trên lớp dialog này.
+  useEffect(() => {
+    if (!isAdmin || selectedSubjectId === null) return;
+    const dialog = teacherDialogRef.current;
+    if (!dialog) return;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    if (!dialog.open) dialog.showModal();
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [isAdmin, selectedSubjectId]);
 
   const pageTitle = isTeacher
     ? "Môn học phụ trách"
@@ -609,11 +654,9 @@ export default function SubjectsPage({
         : "";
 
     // [04.6.1] Xác nhận trước khi xóa quan hệ.
-    const confirmed = window.confirm(
-      `Gỡ "${teacher.full_name}" khỏi môn ` +
+    const confirmed = (await confirmAction(`Gỡ "${teacher.full_name}" khỏi môn ` +
         `"${selectedSubject.subject_name}"?\n` +
-        `Giảng viên sẽ mất quyền phụ trách môn này.${warning}`
-    );
+        `Giảng viên sẽ mất quyền phụ trách môn này.${warning}`, { title: "Gỡ giảng viên", confirmLabel: "Gỡ phân công", tone: "danger" }));
 
     if (!confirmed) return;
 
@@ -732,23 +775,25 @@ export default function SubjectsPage({
       {/* ============================================= */}
 
       {isAdmin && isEditorOpen && (
-        <section
-          className="kd-subjects__editor"
-          aria-label={
-            editingId !== null
-              ? "Chỉnh sửa môn học"
-              : "Thêm môn học"
-          }
+        <dialog
+          ref={subjectEditorDialogRef}
+          className="kd-subjects__editor kd-subjects__editor-dialog"
+          aria-labelledby="kd-subject-editor-title"
+          aria-describedby="kd-subject-editor-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeForm();
+          }}
         >
           <div className="kd-subjects__editor-header">
             <div>
-              <h3>
+              <h3 id="kd-subject-editor-title">
                 {editingId !== null
                   ? "Chỉnh sửa môn học"
                   : "Thêm môn học mới"}
               </h3>
 
-              <p>
+              <p id="kd-subject-editor-description">
                 {editingId !== null
                   ? `Đang chỉnh sửa môn học ID: ${editingId}`
                   : "Nhập thông tin để tạo môn học."}
@@ -901,7 +946,7 @@ export default function SubjectsPage({
               </button>
             </div>
           </form>
-        </section>
+        </dialog>
       )}
 
       {/* ============================================= */}
@@ -909,16 +954,22 @@ export default function SubjectsPage({
       {/* ============================================= */}
 
       {isAdmin && selectedSubject && (
-        <section
-          className="kd-subjects__teacher-panel"
-          aria-label="Phân công giảng viên"
+        <dialog
+          ref={teacherDialogRef}
+          className="kd-subjects__teacher-panel kd-subjects__teacher-dialog"
+          aria-labelledby="kd-subject-teacher-title"
+          aria-describedby="kd-subject-teacher-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeTeacherPanel();
+          }}
         >
           {/* Tiêu đề khung phân công */}
           <div className="kd-subjects__editor-header">
             <div>
-              <h3>Phân công giảng viên</h3>
+              <h3 id="kd-subject-teacher-title">Phân công giảng viên</h3>
 
-              <p>
+              <p id="kd-subject-teacher-description">
                 {selectedSubject.subject_code} -{" "}
                 {selectedSubject.subject_name}
               </p>
@@ -1111,7 +1162,7 @@ export default function SubjectsPage({
               </form>
             </>
           )}
-        </section>
+        </dialog>
       )}
 
       {/* ============================================= */}
@@ -1290,7 +1341,7 @@ export default function SubjectsPage({
 
                 {/* ADMIN: Phân công và chỉnh sửa */}
                 {isAdmin && (
-                  <>
+                  <div className="kd-subjects__card-actions">
                     <button
                       type="button"
                       className="kd-subjects__edit"
@@ -1320,7 +1371,7 @@ export default function SubjectsPage({
 
                       Chỉnh sửa
                     </button>
-                  </>
+                  </div>
                 )}
               
               </div>

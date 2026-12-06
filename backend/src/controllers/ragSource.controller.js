@@ -5,6 +5,7 @@ const fs = require("fs/promises");
 const path = require("path");
 
 const pool = require("../config/database");
+const { getCachedPageText } = require("../services/sourcePreviewCache.service");
 
 const {
     checkDocumentRagAccess
@@ -17,7 +18,7 @@ const {
 // [01] Xác thực dữ liệu đầu vào
 // [02] Kiểm tra quyền truy cập
 // [03] Lấy chunk từ MySQL
-// [04] Đọc Markdown của trang từ cache Docling
+// [04] Đọc Markdown Docling cũ hoặc cache văn bản nhẹ
 // [05] Trả dữ liệu cho SourcePreview
 //
 // QUAN TRỌNG:
@@ -186,6 +187,11 @@ const getRagSource = async (req, res) => {
                 pageNumber
             );
 
+        // Ưu tiên Markdown cũ nếu có; tài liệu mới dùng văn bản toàn trang.
+        const readableText = readableMarkdown
+            ? null
+            : await getCachedPageText(chunk.file_key, pageNumber, documentId);
+
         // [05] Không cache response được bảo vệ.
         res.set("Cache-Control", "no-store");
 
@@ -202,9 +208,10 @@ const getRagSource = async (req, res) => {
 
                 // Markdown từ Docling (toàn trang)
                 readable_markdown: readableMarkdown,
+                readable_text: readableText,
 
                 // Cho frontend biết phạm vi hiển thị
-                readable_scope: readableMarkdown
+                readable_scope: (readableMarkdown || readableText)
                     ? "page"
                     : null
             }

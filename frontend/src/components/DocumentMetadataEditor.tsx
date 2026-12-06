@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 
 type Visibility = "PUBLIC" | "PRIVATE";
@@ -40,6 +40,7 @@ export default function DocumentMetadataEditor({
   onSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -53,6 +54,13 @@ export default function DocumentMetadataEditor({
   const [notice, setNotice] = useState("");
 
   const busy = disabled || loading || saving;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
 
   // Mở form và lấy metadata thật từ backend.
   const openEditor = async () => {
@@ -209,7 +217,7 @@ export default function DocumentMetadataEditor({
   } as const;
 
   return (
-    <div style={{ width: "100%", marginTop: 10 }}>
+    <div className="kd-teacher-docs__metadata">
       {!open && (
         <button
           type="button"
@@ -223,25 +231,25 @@ export default function DocumentMetadataEditor({
 
           {loading
             ? "Đang tải thông tin..."
-            : "Chỉnh sửa thông tin"}
+            : "Chỉnh sửa"}
         </button>
       )}
 
+      <dialog ref={dialogRef} className="kd-teacher-docs__editor" aria-label="Chỉnh sửa thông tin tài liệu"
+        onCancel={(event) => { event.preventDefault(); cancelEditor(); }}>
       {open && draft && (
         <form
           onSubmit={(event) => void saveEditor(event)}
           style={{
             display: "grid",
             gap: 14,
-            padding: 16,
-            border: "1px solid #d9e3f1",
-            borderRadius: 12,
-            background: "#f8faff",
+            padding: 24,
+            background: "#fff",
             boxSizing: "border-box",
           }}
         >
-          <div>
-            <strong style={{ fontSize: 15 }}>
+          <div className="kd-teacher-docs__editor-heading">
+            <div><strong style={{ fontSize: 18 }}>
               Chỉnh sửa tài liệu #{documentId}
             </strong>
 
@@ -254,7 +262,8 @@ export default function DocumentMetadataEditor({
               }}
             >
               Khi lưu thay đổi, trạng thái kiểm duyệt được giữ nguyên.
-            </p>
+            </p></div>
+            <button type="button" className="kd-documents__secondary" aria-label="Đóng" disabled={busy} onClick={cancelEditor}><span className="material-symbols-outlined">close</span></button>
           </div>
 
           <label style={fieldStyle}>
@@ -388,20 +397,19 @@ export default function DocumentMetadataEditor({
                 : "Lưu thay đổi"}
             </button>
           </div>
+          {error && <p className="kd-documents__error" role="alert">{error}</p>}
+          {notice && <p className="kd-documents__notice" role="status">{notice}</p>}
         </form>
       )}
+      </dialog>
 
-      {error && (
+      {!open && error && (
         <p className="kd-documents__error" role="alert">
           {error}
         </p>
       )}
 
-      {notice && (
-        <p className="kd-documents__notice" role="status">
-          {notice}
-        </p>
-      )}
+      {!open && notice && <span className="kd-teacher-docs__sr-only" role="status">{notice}</span>}
     </div>
   );
 }

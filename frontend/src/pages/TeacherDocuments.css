@@ -1,27 +1,54 @@
-/* Quản lý tài liệu TEACHER: bố cục tổng hợp, dùng lại nút và form học liệu. */
-.kd-teacher-docs__header-actions,.kd-teacher-docs__end-actions,.kd-teacher-docs__actions {display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;}
-.kd-teacher-docs__summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
-.kd-teacher-docs__stat {display:grid;gap:7px;padding:18px;background:#fff;border:1px solid #e9e5f2;border-radius:14px;}
-.kd-teacher-docs__stat .material-symbols-outlined {color:#7957bd;background:#f1ebfa;padding:8px;border-radius:9px;width:max-content;}
-.kd-teacher-docs__stat strong {font-size:27px;color:#242337;line-height:1.2;}
-.kd-teacher-docs__stat small,.kd-teacher-docs__info small {color:#77758b;font-size:12px;overflow-wrap:anywhere;}
-.kd-teacher-docs__tabs {display:flex;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e1dce9;}
-.kd-teacher-docs__tabs button {background:transparent;border:0;border-bottom:2px solid transparent;padding:12px 16px;font:inherit;font-size:14px;font-weight:700;color:#77758b;cursor:pointer;}
-.kd-teacher-docs__tabs button[aria-pressed="true"] {color:#6845a8;border-bottom-color:#7957bd;}
-.kd-teacher-docs__tabs button:disabled,.kd-teacher-docs__delete:disabled {opacity:.55;cursor:not-allowed;}
-.kd-teacher-docs__form-close {display:flex;justify-content:flex-end;margin-bottom:8px;}
-.kd-teacher-docs__filters {grid-template-columns:repeat(2,minmax(0,1fr));}
-.kd-teacher-docs__search {grid-column:1/-1;}
-.kd-teacher-docs__items {display:grid;gap:12px;margin-top:18px;}
-.kd-teacher-docs__item {padding:15px;border:1px solid #e8e4ef;background:#faf9fc;border-radius:12px;min-width:0;}
-.kd-teacher-docs__item-top {display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-.kd-teacher-docs__pdf-icon {font-size:28px;color:#c65363;}
-.kd-teacher-docs__info {display:grid;gap:5px;flex:1 1 200px;min-width:0;overflow-wrap:anywhere;}
-.kd-teacher-docs__actions {justify-content:space-between;margin-top:12px;}
-.kd-teacher-docs__actions > :first-child {flex:1 1 200px;min-width:0;}
-.kd-teacher-docs__delete {display:inline-flex;align-items:center;gap:5px;padding:9px 12px;border:1px solid #f0c5cc;border-radius:9px;background:#fff1f3;color:#b9384a;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
-.kd-teacher-docs__delete .material-symbols-outlined {font-size:18px;}
-.kd-teacher-docs__confirm {margin-top:12px;padding:12px;border:1px solid #f0c5cc;border-radius:10px;background:#fff7f7;}
-.kd-teacher-docs__confirm p {margin:0 0 10px;}
-.kd-teacher-docs__danger-text {color:#b9384a!important;}
-@media(max-width:700px) {.kd-teacher-docs__summary {grid-template-columns:1fr;gap:8px}.kd-teacher-docs__filters {grid-template-columns:1fr}.kd-documents__header {flex-wrap:wrap}.kd-teacher-docs__tabs button {padding:10px 9px}.kd-teacher-docs__item-top {align-items:flex-start}}
+/* Quản lý học liệu TEACHER: trạng thái nghiệp vụ, công cụ và bố cục gọn. */
+.kd-teacher-docs__header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kd-teacher-docs__summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.kd-teacher-docs__stat { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 12px; row-gap: 4px; align-items: center; padding: 18px; background: #fff; border: 1px solid #e9e5f2; border-radius: 14px; }
+.kd-teacher-docs__stat .material-symbols-outlined { grid-row: 1 / 3; color: #7957bd; background: #f1ebfa; padding: 10px; border-radius: 10px; }
+.kd-teacher-docs__stat strong { font-size: 27px; color: #242337; line-height: 1.15; }
+.kd-teacher-docs__stat small, .kd-teacher-docs__info small { color: #77758b; font-size: 12px; overflow-wrap: anywhere; }
+.kd-teacher-docs__tabs { display: flex; flex-wrap: wrap; gap: 5px; border-bottom: 1px solid #e1dce9; }
+.kd-teacher-docs__tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; padding: 11px 16px; font: inherit; font-size: 14px; font-weight: 600; color: #77758b; cursor: pointer; }
+.kd-teacher-docs__tabs button[aria-pressed="true"] { color: #6845a8; border-bottom-color: #7957bd; }
+.kd-teacher-docs__tabs button:disabled, .kd-teacher-docs__delete:disabled { opacity: .55; cursor: not-allowed; }
+.kd-teacher-docs__form-close { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.kd-documents__form.kd-teacher-docs__filters { grid-template-columns: minmax(180px, 1.3fr) minmax(180px, 1fr) minmax(145px, .8fr); gap: 12px; padding: 14px; border: 1px solid #eeeaf5; border-radius: 12px; background: #faf9fd; }
+.kd-teacher-docs__search { grid-column: auto; }
+.kd-teacher-docs__items { display: grid; gap: 10px; margin-top: 16px; }
+.kd-teacher-docs__item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding: 15px; border: 1px solid #e8e4ef; background: #fff; border-radius: 12px; min-width: 0; transition: border-color .15s, background .15s; }
+.kd-teacher-docs__item:hover { border-color: #d6c9ee; background: #fcfbfe; }
+.kd-teacher-docs__item-top { display: flex; flex: 1 1 260px; align-items: center; gap: 12px; min-width: 0; }
+.kd-teacher-docs__file-icon { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; background: #fceff1; color: #c65363; border-radius: 10px; }
+.kd-teacher-docs__info { display: grid; gap: 5px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kd-teacher-docs__status-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kd-teacher-docs__status { display: inline-flex; width: max-content; border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 700; background: #f4effb; color: #7957bd; }
+.kd-teacher-docs__status--approved { background: #e8f5ec; color: #236c43; }
+.kd-teacher-docs__status--rejected { background: #fcecef; color: #b9384a; }
+.kd-teacher-docs__status--pending { background: #fff3dc; color: #865e13; }
+.kd-teacher-docs__info .kd-teacher-docs__processing { color: #865e13; }
+.kd-teacher-docs__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-left: auto; max-width: 100%; }
+.kd-teacher-docs__actions > button, .kd-teacher-docs__metadata > button { min-height: 36px; padding: 7px 11px; white-space: nowrap; }
+.kd-teacher-docs__metadata { min-width: 0; }
+.kd-teacher-docs__metadata > .kd-documents__error { max-width: 240px; overflow-wrap: anywhere; }
+.kd-teacher-docs__delete { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 12px; border: 1px solid #f0c5cc; border-radius: 9px; background: #fff1f3; color: #b9384a; font: inherit; font-size: 13px !important; font-weight: 700 !important; cursor: pointer; }
+.kd-teacher-docs__delete .material-symbols-outlined { font-size: 18px; }
+.kd-teacher-docs__danger-text { color: #b9384a !important; }
+.kd-teacher-docs__editor { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); overflow: auto; margin: auto; padding: 0; border: 1px solid #e4ddec; border-radius: 16px; color: #242337; background: #fff; box-shadow: 0 18px 56px #26174430; box-sizing: border-box; }
+.kd-teacher-docs__editor::backdrop { background: #211b36a0; backdrop-filter: blur(2px); }
+.kd-teacher-docs__editor-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.kd-teacher-docs__sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@media (max-width: 800px) {
+  .kd-documents__form.kd-teacher-docs__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kd-teacher-docs__search { grid-column: 1 / -1; }
+  .kd-teacher-docs__actions { flex-basis: 100%; }
+}
+@media (max-width: 560px) {
+  .kd-teacher-docs__summary { grid-template-columns: 1fr; gap: 8px; }
+  .kd-documents__form.kd-teacher-docs__filters { grid-template-columns: 1fr; }
+  .kd-documents__header { flex-wrap: wrap; }
+  .kd-teacher-docs__tabs button { padding: 10px 9px; }
+  .kd-teacher-docs__item-top { align-items: flex-start; }
+}
+
+/* Phản hồi ngay khi đang phục hồi dữ liệu AI. */
+.kd-rag-retry-spin { animation: kd-rag-retry-spin 1.1s linear infinite; }
+@keyframes kd-rag-retry-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .kd-rag-retry-spin { animation: none; } }

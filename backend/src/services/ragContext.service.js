@@ -1,5 +1,7 @@
 "use strict";
 
+const pool = require("../config/database");
+
 const {
     searchDocumentChunks
 } = require("./vectorSearch.service");
@@ -39,7 +41,7 @@ const toPositiveId = (value) => {
 };
 
 // [01] Tạo ngữ cảnh cho một tài liệu cụ thể.
-const buildRagContext = async (documentId, question) => {
+const buildRagContext = async (documentId, question, sourceChunkId = null) => {
     const validDocumentId = toPositiveId(documentId);
 
     // Controller đã kiểm tra đầu vào; service vẫn tự bảo vệ
@@ -54,12 +56,34 @@ const buildRagContext = async (documentId, question) => {
         );
     }
 
-    // [02] Giữ nguyên top-3 và thứ tự xếp hạng của vector search.
-    const results = await searchDocumentChunks(
-        validDocumentId,
-        question,
-        TOP_K
-    );
+    // Khi người dùng chọn nguồn, truy xuất đúng đoạn và tối đa 5 đoạn cùng trang.
+    // Controller đã kiểm tra quyền tài liệu; vẫn giới hạn truy vấn theo tài liệu.
+    const focused = sourceChunkId !== null;
+    let results;
+    if (focused) {
+        const anchorId = toPositiveId(sourceChunkId);
+        if (anchorId === null) throw new Error("Mã nguồn không hợp lệ");
+        [results] = await pool.query(
+            `SELECT c.chunk_id, c.document_id, c.page_number, c.text
+             FROM rag_chunks anchor_chunk
+             JOIN rag_chunks c ON c.document_id = anchor_chunk.document_id
+                AND c.page_number = anchor_chunk.page_number
+             JOIN documents d ON d.document_id = c.document_id
+             WHERE anchor_chunk.document_id = ? AND anchor_chunk.chunk_id = ?
+               AND d.deleted_at IS NULL AND d.status = 'READY'
+               AND d.review_status = 'APPROVED'
+             ORDER BY (c.chunk_id = anchor_chunk.chunk_id) DESC, c.chunk_index ASC
+             LIMIT 6`,
+            [validDocumentId, anchorId]
+        );
+        // Không tự chuyển sang tìm kiếm toàn tài liệu nếu nguồn đã bị xóa/reindex.
+        if (!results.some(row => toPositiveId(row.chunk_id) === anchorId &&
+            typeof row.text === "string" && row.text.trim())) {
+            return { question, hasContext: false, totalSources: 0, context: "", citations: [] };
+        }
+    } else {
+        results = await searchDocumentChunks(validDocumentId, question, TOP_K);
+    }
 
     if (!Array.isArray(results)) {
         // Lỗi dữ liệu từ service khác với trường hợp tìm kiếm
@@ -87,8 +111,7 @@ const buildRagContext = async (documentId, question) => {
                 toPositiveId(chunk.page_number) !== null &&
                 typeof chunk.text === "string" &&
                 chunk.text.trim().length > 0 &&
-                Number.isFinite(score) &&
-                score >= MIN_SCORE
+                (focused || (Number.isFinite(score) && score >= MIN_SCORE))
             );
         })
         .map((chunk) => ({
@@ -96,7 +119,7 @@ const buildRagContext = async (documentId, question) => {
             document_id: validDocumentId,
             chunk_id: toPositiveId(chunk.chunk_id),
             page_number: toPositiveId(chunk.page_number),
-            score: Number(chunk.score)
+            ...(focused ? {} : { score: Number(chunk.score) })
         }));
 
     // [04] Tạo trích dẫn từ chính các chunk đã lọc.
@@ -108,7 +131,7 @@ const buildRagContext = async (documentId, question) => {
         document_id: chunk.document_id,
         chunk_id: chunk.chunk_id,
         page_number: chunk.page_number,
-        score: chunk.score
+        ...(focused ? {} : { score: chunk.score })
     }));
 
     // [05] Ghép ngữ cảnh.

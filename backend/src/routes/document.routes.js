@@ -365,6 +365,7 @@ router.get("/accessible", verifyToken, allRoles, async (req, res) => {
 });
 // DAY23 - GHI CHÚ PDF CÁ NHÂN
 const {
+  MAX_ANNOTATIONS_BYTES,
   getMyAnnotations,
   putMyAnnotations,
 } = require("../controllers/documentAnnotations.controller");
@@ -376,16 +377,30 @@ router.get(
   getMyAnnotations
 );
 
-// text/plain để gửi nguyên bundle JSON,
-// tránh giới hạn express.json() mặc định 100 KB.
+// Giới hạn riêng cho bundle ghi chú, không thay đổi giới hạn JSON toàn API.
+const annotationBodyParser = express.text({
+  type: "text/plain",
+  limit: MAX_ANNOTATIONS_BYTES,
+});
+
+function parseAnnotationBody(req, res, next) {
+  annotationBodyParser(req, res, (error) => {
+    if (!error) return next();
+    if (error.type === "entity.too.large") {
+      return res.status(413).json({
+        success: false,
+        message: "Dữ liệu ghi chú vượt quá 32 MiB.",
+      });
+    }
+    return next(error);
+  });
+}
+
 router.put(
   "/:id/annotations",
   verifyToken,
   authorizeRoles("STUDENT", "TEACHER", "ADMIN"),
-  express.text({
-    type: "text/plain",
-    limit: "2mb",
-  }),
+  parseAnnotationBody,
   putMyAnnotations
 );
 

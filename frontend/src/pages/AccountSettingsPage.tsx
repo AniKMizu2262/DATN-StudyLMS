@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 
 import {
   useEffect,
@@ -263,7 +264,7 @@ export default function AccountSettingsPage({
     if (
       avatarBusy ||
       !avatarSrc ||
-      !window.confirm("Xóa ảnh đại diện hiện tại?")
+      !(await confirmAction("Xóa ảnh đại diện hiện tại?", { title: "Xóa ảnh đại diện", confirmLabel: "Xóa ảnh", tone: "danger" }))
     ) {
       return;
     }

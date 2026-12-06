@@ -29,7 +29,7 @@ const getDocumentId = (req) => {
 // - ADMIN: chỉ quản lý tài liệu dùng chung (subject_id = NULL).
 // - TEACHER: chỉ quản lý tài liệu thuộc môn được phân công.
 // - STUDENT: không có quyền quản lý.
-const checkDocumentPermission = async (document, user) => {
+const checkDocumentPermission = async (document, user, db = pool) => {
     if (!user) return false;
 
     if (document.subject_id === null) {
@@ -43,7 +43,7 @@ const checkDocumentPermission = async (document, user) => {
     }
     if (user.role !== "TEACHER") return false;
 
-    const [rows] = await pool.query(
+    const [rows] = await db.query(
         `SELECT subject_id
          FROM subject_teachers
          WHERE subject_id = ? AND teacher_id = ?`,
@@ -948,80 +948,111 @@ const updateDocument = async (req, res) => {
 };
 
 // =============================================================
-// [F] XÓA MỀM VÀ KHÔI PHỤC
+// [F] XÓA TÀI LIỆU VÀ KHÔI PHỤC
 // =============================================================
 
+// Chỉ xóa file nằm trong thư mục lưu trữ, không đi theo symlink của thư mục con.
+async function unlinkStoredFile(root, relativeName) {
+    try {
+        const rootReal = await fs.realpath(root);
+        const target = path.join(rootReal, relativeName);
+        const parent = await fs.realpath(path.dirname(target));
+        const relative = path.relative(rootReal, parent);
+        if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+            throw new Error("Đường dẫn file nằm ngoài kho lưu trữ");
+        }
+        await fs.unlink(path.join(parent, path.basename(target)));
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+}
+
+async function removeRejectedFiles(fileKey) {
+    if (typeof fileKey !== "string" || !/^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\.pdf$/i.test(fileKey)) {
+        return "Tên file không hợp lệ; cần kiểm tra file lưu trữ thủ công.";
+    }
+    const targets = [[path.resolve(__dirname, "../../uploads/documents"), fileKey]];
+    // Cache nguồn chỉ hỗ trợ file_key không có thư mục con.
+    if (!fileKey.includes("/")) {
+        const cacheDir = path.resolve(__dirname, "../../storage/rag-previews");
+        targets.push([cacheDir, fileKey.replace(/\.pdf$/i, ".json")]);
+        targets.push([cacheDir, fileKey.replace(/\.pdf$/i, ".text.json")]);
+    }
+    let failed = false;
+    for (const [root, name] of targets) {
+        try { await unlinkStoredFile(root, name); }
+        catch (error) {
+            failed = true;
+            console.warn("[DOCUMENT DELETE] Không dọn được file:", name, error.message);
+        }
+    }
+    return failed ? "Đã xóa dữ liệu trong hệ thống nhưng còn file trên ổ đĩa cần dọn thủ công." : null;
+}
+
 // [09] DELETE /api/documents/:id
+// APPROVED: xóa mềm; REJECTED: xóa vĩnh viễn khi người quản lý xác nhận.
+// PENDING: phải xử lý kiểm duyệt trước; không tự xóa ngay khi từ chối.
 const deleteDocument = async (req, res) => {
+    let connection;
+    let committed = false;
     try {
         const documentId = getDocumentId(req);
-
-        if (!documentId) {
-            return res.status(400).json({
-                success: false,
-                message: "Mã tài liệu không hợp lệ"
-            });
-        }
-
-        const [rows] = await pool.query(
-            `SELECT document_id, subject_id, uploaded_by, uploaded_role
-             FROM documents
-             WHERE document_id = ?
-               AND deleted_at IS NULL`,
-            [documentId]
+        if (!documentId) return res.status(400).json({ success: false, message: "Mã tài liệu không hợp lệ" });
+        connection = await pool.getConnection();
+        await connection.beginTransaction();
+        const [rows] = await connection.query(
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role, file_key,
+                    review_status, status, deleted_at
+             FROM documents WHERE document_id = ? FOR UPDATE`, [documentId]
         );
-
-        if (!rows.length) {
-            return res.status(404).json({
-                success: false,
-                message: "Không tìm thấy tài liệu hoặc tài liệu đã bị xóa"
-            });
+        if (!rows.length) return res.status(404).json({ success: false, message: "Không tìm thấy tài liệu" });
+        const doc = rows[0];
+        if (!(await checkDocumentPermission(doc, req.user, connection))) {
+            return res.status(403).json({ success: false, message: "Bạn không có quyền xóa tài liệu này" });
+        }
+        if (doc.review_status !== "APPROVED" && doc.review_status !== "REJECTED") {
+            return res.status(409).json({ success: false, message: "Hãy kiểm duyệt tài liệu trước khi xóa" });
+        }
+        if (doc.status === "PROCESSING") {
+            return res.status(409).json({ success: false, message: "Tài liệu đang xử lý AI; hãy chờ hoàn tất trước khi xóa" });
+        }
+        if (doc.review_status === "APPROVED") {
+            if (doc.deleted_at != null) return res.status(409).json({ success: false, message: "Tài liệu đã nằm trong thùng rác" });
+            await connection.query(`UPDATE documents SET deleted_at = CURRENT_TIMESTAMP
+                WHERE document_id = ? AND review_status = 'APPROVED' AND deleted_at IS NULL`, [documentId]);
+            await connection.commit(); committed = true;
+            return res.status(200).json({ success: true, message: "Đã chuyển tài liệu vào thùng rác", data: { document_id: documentId, deletion_mode: "SOFT" } });
         }
 
-        if (!(await checkDocumentPermission(rows[0], req.user))) {
-            return res.status(403).json({
-                success: false,
-                message: "Bạn không có quyền xóa tài liệu này"
-            });
-        }
-
-        // Xóa mềm:
-        // - Không DELETE bản ghi documents.
-        // - Không xóa file PDF.
-        // - Không xóa chunks / embeddings.
-        // - Chỉ đánh dấu deleted_at.
-        //
-        // Các API đọc tài liệu phải luôn kiểm tra deleted_at IS NULL.
-        const [result] = await pool.query(
-            `UPDATE documents
-             SET deleted_at = CURRENT_TIMESTAMP
-             WHERE document_id = ?
-               AND deleted_at IS NULL`,
-            [documentId]
+        // Không xóa file vật lý nếu tài liệu khác còn dùng cùng file_key.
+        const [shared] = await connection.query(
+            `SELECT document_id FROM documents WHERE file_key = ? AND document_id <> ? LIMIT 1`,
+            [doc.file_key, documentId]
         );
-
-        if (!result.affectedRows) {
-            return res.status(409).json({
-                success: false,
-                message: "Tài liệu đã bị xóa bởi thao tác khác"
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Xóa mềm tài liệu thành công",
-            data: {
-                document_id: documentId
-            }
-        });
-
+        // Dọn các bảng con đã được sử dụng trong source hiện tại.
+        // Không vô hiệu hóa khóa ngoại: nếu còn ràng buộc khác, rollback toàn bộ.
+        await connection.query(`DELETE e FROM rag_embeddings e INNER JOIN rag_chunks c ON c.chunk_id = e.chunk_id WHERE c.document_id = ?`, [documentId]);
+        await connection.query(`DELETE FROM rag_chunks WHERE document_id = ?`, [documentId]);
+        await connection.query(`DELETE FROM document_annotation_drafts WHERE document_id = ?`, [documentId]);
+        await connection.query(`DELETE FROM class_post_documents WHERE document_id = ?`, [documentId]);
+        await connection.query(`DELETE FROM class_materials WHERE document_id = ?`, [documentId]);
+        const [result] = await connection.query(`DELETE FROM documents WHERE document_id = ? AND review_status = 'REJECTED'`, [documentId]);
+        if (result.affectedRows !== 1) throw new Error("Trạng thái tài liệu đã thay đổi");
+        await connection.commit(); committed = true;
+        // Chỉ dọn file sau commit. Nếu DB lỗi, file gốc vẫn còn nguyên.
+        const warning = shared.length ? "File PDF đang được tài liệu khác sử dụng nên được giữ lại." : await removeRejectedFiles(doc.file_key);
+        return res.status(200).json({ success: true, message: "Đã xóa vĩnh viễn tài liệu", data: { document_id: documentId, deletion_mode: "PERMANENT", cleanup_warning: warning } });
     } catch (error) {
-        console.error("Soft delete document error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Không thể xóa tài liệu"
-        });
+        console.error("[DOCUMENT DELETE]", error.message);
+        if (error.code === "ER_ROW_IS_REFERENCED_2" || error.errno === 1451) {
+            return res.status(409).json({ success: false, message: "Tài liệu còn liên kết dữ liệu cần kiểm tra; chưa xóa file hoặc dữ liệu" });
+        }
+        return res.status(500).json({ success: false, message: "Không thể xóa tài liệu" });
+    } finally {
+        if (connection) {
+            if (!committed) await connection.rollback().catch(error => console.error("[DOCUMENT DELETE] Rollback:", error.message));
+            connection.release();
+        }
     }
 };
 
@@ -1039,7 +1070,7 @@ const restoreDocument = async (req, res) => {
 
         // Chỉ tìm tài liệu đã xóa mềm.
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id, uploaded_by, uploaded_role
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role, review_status
              FROM documents
              WHERE document_id = ?
                AND deleted_at IS NOT NULL`,
@@ -1060,12 +1091,17 @@ const restoreDocument = async (req, res) => {
             });
         }
 
+        if (rows[0].review_status === "REJECTED") {
+            return res.status(409).json({ success: false, message: "Tài liệu đã bị từ chối; chỉ có thể xóa vĩnh viễn" });
+        }
+
         // Khôi phục trạng thái kiểm duyệt đã có; không tự duyệt tài liệu.
         const [result] = await pool.query(
             `UPDATE documents
              SET deleted_at = NULL
              WHERE document_id = ?
-               AND deleted_at IS NOT NULL`,
+               AND deleted_at IS NOT NULL
+               AND review_status <> 'REJECTED'`,
             [documentId]
         );
 

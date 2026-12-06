@@ -808,3 +808,8 @@
     padding: 10px 12px;
   }
 }
+
+/* Day31: hỏi sâu về nguồn trích dẫn. */
+.kd-source-preview__ask-button { min-height:36px; padding:8px 14px; border:1px solid #ded5ef; border-radius:8px; background:#f5f1fc; color:#6746a8; font:inherit; font-weight:600; cursor:pointer; }
+.kd-source-preview__ask-button:hover:not(:disabled) { background:#eee8f9; }
+.kd-source-preview__ask-button:disabled { opacity:.5; cursor:not-allowed; }

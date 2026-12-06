@@ -442,3 +442,49 @@ button.kd-nav-active:hover {
         display: none;
     }
 }
+
+
+/* DAY31_WORKSPACE_LAYOUT_START */
+/* Khung làm việc dùng chung cho ADMIN, TEACHER và STUDENT.
+   Trợ lý AI có bố cục/chiều cao riêng trong RagChat.css. */
+.kd-shell .kd-content:not(:has(> .kd-chat--modern)) {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: 12px 16px;
+}
+
+/* Chỉ mở rộng cấp trang; không thay đổi kích thước dialog, form con,
+   thẻ lớp học, trình đọc PDF hoặc nội dung hội thoại. */
+.kd-content > :is(.kd-dashboard, .kd-classroom, .kd-home, .kd-documents,
+    .kd-subjects, .kd-admin-overview, .tv-page, .as-page) {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    margin-inline: 0;
+}
+
+/* Giữ form cài đặt dễ đọc trên màn hình rộng. */
+.kd-content > .as-page .as-form {
+    max-width: 1040px;
+}
+
+/* Sidebar LMS vẫn hiện ở khoảng 781–1050px, nên vùng chính hẹp
+   hơn viewport. Giảm số cột bộ lọc tương ứng. */
+@media (min-width: 781px) and (max-width: 1050px) {
+    .kd-content .kd-documents__form.kd-teacher-docs__filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .kd-content .kd-documents__header,
+    .kd-content .kd-subjects__header {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 780px) {
+    .kd-shell .kd-content:not(:has(> .kd-chat--modern)) {
+        padding: 12px;
+    }
+}
+/* DAY31_WORKSPACE_LAYOUT_END */

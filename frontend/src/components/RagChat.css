@@ -1229,3 +1229,199 @@
   outline: 2px solid #7568e8;
   outline-offset: 2px;
 }
+
+/* Day31: nguồn được chọn khi hỏi sâu. */
+.kd-chat__focused-source { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:9px 12px; margin:8px 0; border:1px solid #ded5ef; border-radius:9px; background:#f5f1fc; color:#6746a8; font-size:13px; }
+.kd-chat__focused-source button { border:0; background:transparent; color:inherit; font:inherit; font-weight:700; cursor:pointer; }
+.kd-chat__focused-source button:disabled { opacity:.5; cursor:not-allowed; }
+.kd-chat__focused-turn { display:block; opacity:.85; margin-top:6px; font-size:12px; }
+
+/* DAY31 — Không gian hội thoại hiện đại; giữ selector và chức năng RAG cũ. */
+.kd-chat--modern { max-width: none; height: calc(100dvh - 150px); min-height: 530px; border-color: #e9e5ef; border-radius: 16px; color: #202033; }
+.kd-chat--modern .kd-chat__header { align-items: center; padding: 10px 20px; gap: 12px; }
+.kd-chat--modern .kd-chat__brand { gap: 10px; }
+.kd-chat--modern .kd-chat__brand-icon { width: 34px; height: 34px; font-size: 21px; background: #f0eafa; color: #7957bd; }
+.kd-chat--modern .kd-chat__header h2 { font-size: 17px; }
+.kd-chat--modern .kd-chat__subtitle { margin: 2px 0 0; font-size: 11px; }
+.kd-chat--modern .kd-chat__workspace { grid-template-columns: minmax(190px, 245px) minmax(0, 1fr); overflow: hidden; }
+.kd-chat--modern.kd-chat--history-hidden .kd-chat__workspace { grid-template-columns: minmax(0,1fr); }
+.kd-chat--history-hidden .kd-chat__history { display: none; }
+.kd-chat--modern .kd-chat__history { display: flex; flex-direction: column; min-height: 0; padding: 16px 12px; background: #f7f5fa; border-color: #ece8f1; }
+.kd-chat--modern.kd-chat--history-hidden .kd-chat__history { display: none; }
+.kd-chat--modern .kd-chat__history-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+.kd-chat__history-search { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #e3deeb; border-radius: 10px; background: #fff; font: inherit; font-size: 13px; margin-bottom: 12px; }
+.kd-chat--modern .kd-chat__history-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; padding: 4px; gap: 2px; }
+.kd-chat--modern .kd-chat__history-editor { grid-column: 1/-1; }
+.kd-chat--modern .kd-chat__history-select { padding: 9px 7px; min-width: 0; }
+.kd-chat--modern .kd-chat__history-row--active { background: #ebe5f8; border-color: transparent; }
+.kd-chat__history-menu { min-width: 28px; }
+.kd-chat__history-menu summary { list-style: none; cursor: pointer; padding: 7px; border-radius: 7px; color: #7957bd; font-weight: 700; }
+.kd-chat__history-menu summary::-webkit-details-marker { display: none; }
+.kd-chat__history-menu[open] { grid-column: 1/-1; }
+.kd-chat__history-menu[open] summary { text-align: right; }
+.kd-chat--modern .kd-chat__history-actions { justify-content: flex-end; margin: 2px 4px 6px; }
+.kd-chat--modern .kd-chat__messages { flex: 1 1 0; height: auto; min-height: 0; padding: 24px clamp(14px, 3vw, 44px); background: #fff; }
+.kd-chat--modern .kd-chat__turn { width: 100%; max-width: 860px; margin: 0 auto 26px; }
+.kd-chat--modern .kd-chat__assistant-message { box-sizing: border-box; padding: 12px 0 16px; border: 0; border-radius: 0; background: transparent; }
+.kd-chat--modern .kd-chat__user-message { background: #f0eafa; max-width: min(85%, 660px); }
+.kd-chat--modern .kd-chat__empty { min-height: 0; gap: 10px; justify-content: center; }
+.kd-chat--modern .kd-chat__empty-icon { background: transparent; color: #7957bd; font-size: 45px; width: 54px; height: 54px; }
+.kd-chat--modern .kd-chat__empty h3 { font-size: clamp(20px, 2.4vw, 29px); color: #7957bd; }
+.kd-chat__suggestions { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; max-width: 540px; width: 100%; margin: 8px auto; }
+.kd-chat__suggestions button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 12px; color: #4e376f; background: #faf8fd; border: 1px solid #e9e1f3; border-radius: 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.kd-chat__suggestions button:hover { background: #f0eafa; }
+.kd-chat--modern .kd-chat__composer { flex: 0 1 auto; max-height: 60%; overflow-y: auto; width: min(100%, 900px); box-sizing: border-box; margin: 0 auto; padding: 10px 16px 12px; border: 0; background: #fff; }
+.kd-chat__composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.kd-chat__doc-toggle { max-width: 80%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #f4effb; color: #7957bd; border: 1px solid #e6def2; border-radius: 20px; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+.kd-chat__composer-caption { font-size: 11px; color: #777183; }
+.kd-chat--modern .kd-chat__document-field[hidden] { display: none !important; }
+.kd-chat--modern .kd-chat__document-field { margin-bottom: 8px; }
+.kd-chat--modern .kd-chat__question-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.kd-chat--modern .kd-chat__composer textarea { min-height: 56px; max-height: 160px; border-radius: 18px; padding: 12px 15px; resize: vertical; }
+.kd-chat--modern .kd-chat__composer-footer { gap: 10px; margin-top: 6px; }
+.kd-chat--modern .kd-chat__keyboard-hint { flex: 1; flex-direction: row; flex-wrap: wrap; gap: 10px; }
+.kd-chat__icon-button, .kd-chat__header-new { background: #f1edf8; color: #7957bd; border: 1px solid #e3daef; border-radius: 10px; padding: 7px 11px; font: inherit; cursor: pointer; }
+.kd-chat__icon-button { font-size: 19px; line-height: 1; min-width: 34px; min-height: 34px; }
+.kd-chat__header-new { font-size: 12px; }
+.kd-chat__icon-button:disabled, .kd-chat__header-new:disabled { opacity: .55; cursor: not-allowed; }
+.kd-chat--modern .kd-chat__attach-button { border-radius: 50%; }
+.kd-chat--modern .kd-chat__send-button { background: #7957bd; border-radius: 22px; min-height: 34px; padding: 8px 15px; }
+.kd-chat--modern .kd-chat__disclaimer { margin: 7px 0 0; font-size: 10px; line-height: 1.4; }
+.kd-chat__attachment-chip { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; background: #f2edf9; color: #6845a8; border-radius: 8px; font-size: 12px; padding: 6px 9px; margin: 4px 0 8px; }
+.kd-chat__attachment-chip button { border: none; background: transparent; color: #7957bd; cursor: pointer; font-size: 18px; }
+.kd-chat__attachment-source { border: 1px solid #e6dff0; border-radius: 10px; background: #faf8fd; padding: 10px 12px; overflow-wrap: anywhere; }
+.kd-chat__attachment-source summary { cursor: pointer; color: #6845a8; font-size: 13px; font-weight: 650; }
+.kd-chat__attachment-source div { white-space: pre-wrap; margin-top: 10px; font-size: 13px; line-height: 1.65; }
+.kd-chat__attachment-source small { display: block; color: #777183; margin-top: 8px; }
+.kd-chat--modern .kd-chat__model summary { cursor: pointer; }
+@media (max-width: 800px) {
+  .kd-chat--modern { height: auto; min-height: 0; }
+  .kd-chat--modern .kd-chat__workspace { grid-template-columns: minmax(0,1fr); }
+  .kd-chat--modern .kd-chat__history-list { max-height: 150px; }
+  .kd-chat--modern .kd-chat__messages { min-height: 320px; height: min(60dvh, 550px); flex: 0 0 auto; }
+  .kd-chat--modern .kd-chat__composer { max-height: none; }
+}
+@media (max-width: 480px) { .kd-chat--modern .kd-chat__keyboard-hint { display: none; } .kd-chat__suggestions { grid-template-columns: 1fr; } .kd-chat__composer-caption { display: none; } }
+
+
+/* DAY31 — Cân đối vùng làm việc AI, không thay đổi logic hội thoại. */
+.kd-chat--modern {
+  --kd-ai-reading-width: 1040px;
+  --kd-ai-gutter: clamp(16px, 2.2vw, 36px);
+  box-sizing: border-box;
+}
+
+.kd-chat--modern .kd-chat__messages {
+  padding: 22px var(--kd-ai-gutter) 18px;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior-y: contain;
+}
+
+.kd-chat--modern .kd-chat__turn {
+  max-width: var(--kd-ai-reading-width);
+  min-width: 0;
+  margin-bottom: 20px;
+}
+
+.kd-chat--modern .kd-chat__markdown {
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.kd-chat--modern .kd-chat__user-message p {
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.kd-chat--modern .kd-chat__history-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kd-chat--modern .kd-chat__composer {
+  width: 100%;
+  padding: 10px var(--kd-ai-gutter) 12px;
+  border-top: 1px solid #eeeaf3;
+  scrollbar-gutter: stable both-edges;
+}
+
+.kd-chat--modern .kd-chat__composer > :not(input[type="hidden"]):not(.kd-chat__question-label) {
+  max-width: var(--kd-ai-reading-width);
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.kd-chat--modern .kd-chat__composer textarea {
+  display: block;
+  font-size: 15px;
+  min-height: 68px;
+  border-radius: 14px;
+}
+
+.kd-chat--modern .kd-chat__disclaimer {
+  font-size: 11px;
+  color: #6b6678;
+  line-height: 1.5;
+}
+
+/* Chỉ mở rộng AppLayout khi trang con trực tiếp là trợ lý AI.
+   Giữ topbar và menu LMS; các trang khác không bị ảnh hưởng. */
+@media (min-width: 1051px) and (min-height: 580px) {
+  .kd-main-area:has(> .kd-content > .kd-chat--modern) {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .kd-main-area:has(> .kd-content > .kd-chat--modern) > .kd-topbar {
+    flex: 0 0 auto;
+  }
+
+  .kd-content:has(> .kd-chat--modern) {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    max-width: none;
+    padding: 12px 16px;
+  }
+
+  .kd-content > .kd-chat--modern {
+    height: 100%;
+    min-height: 0;
+    border-radius: 14px;
+  }
+
+  .kd-chat--modern .kd-chat__header {
+    flex: 0 0 auto;
+    padding: 10px 16px;
+  }
+
+  .kd-chat--modern .kd-chat__workspace {
+    grid-template-columns: clamp(210px, 17vw, 270px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .kd-chat--modern.kd-chat--history-hidden .kd-chat__workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kd-chat--modern .kd-chat__conversation {
+    overflow: hidden;
+  }
+}
+
+@media (max-width: 1050px), (max-height: 579px) {
+  .kd-chat--modern .kd-chat__composer { max-height: 60%; }
+}
+
+@media (max-width: 800px) {
+  .kd-chat--modern { --kd-ai-gutter: 14px; }
+  .kd-chat--modern .kd-chat__messages,
+  .kd-chat--modern .kd-chat__composer { scrollbar-gutter: auto; }
+  .kd-chat--modern .kd-chat__composer { max-height: none; }
+  .kd-chat--modern .kd-chat__markdown { font-size: 14px; }
+  .kd-chat--modern .kd-chat__composer textarea { font-size: 16px; }
+  .kd-chat--modern .kd-chat__empty { height: auto; min-height: 100%; }
+}

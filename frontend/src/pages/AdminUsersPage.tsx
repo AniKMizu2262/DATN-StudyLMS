@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 
 import {
   useEffect,
@@ -255,11 +256,9 @@ export default function AdminUsersPage({ token }: Props) {
       editing.role === "TEACHER" &&
       role === "STUDENT"
     ) {
-      const ok = window.confirm(
-        "Hạ tài khoản xuống SINH VIÊN sẽ xóa " +
+      const ok = (await confirmAction("Hạ tài khoản xuống SINH VIÊN sẽ xóa " +
           "phân công các môn đang phụ trách. " +
-          "Bạn có muốn tiếp tục?"
-      );
+          "Bạn có muốn tiếp tục?", { title: "Thay đổi vai trò", confirmLabel: "Hạ vai trò", tone: "danger" }));
 
       if (!ok) return;
     }
@@ -326,10 +325,8 @@ export default function AdminUsersPage({ token }: Props) {
       : "kích hoạt lại";
 
     if (
-      !window.confirm(
-        `Bạn chắc chắn muốn ${action} ` +
-          `tài khoản ${user.email}?`
-      )
+      !(await confirmAction(`Bạn chắc chắn muốn ${action} ` +
+          `tài khoản ${user.email}?`, { title: active ? "Vô hiệu hóa tài khoản" : "Kích hoạt tài khoản", confirmLabel: active ? "Vô hiệu hóa" : "Kích hoạt lại", tone: active ? "danger" : "primary" }))
     ) {
       return;
     }

@@ -60,7 +60,7 @@ async function upload(label,role,body,expected,review,opts={}) {
     const r=res(); await ctrl.updateDocument({params:{id:'42'},user:{role:'ADMIN',userId:5},body:{title:'After'}},r);
     assert.equal(r.code,200);assert(!updates[0].sql.includes('review_status')); console.log('[PASS] metadata preserves '+review);count++;
     setup({doc:{document_id:42,subject_id:null,review_status:review}});
-    const r2=res();await ctrl.restoreDocument({params:{id:'42'},user:{role:'ADMIN',userId:5}},r2);assert.equal(r2.code,200);assert(!updates[0].sql.includes('review_status'));console.log('[PASS] restore preserves '+review);count++;
+    const r2=res();await ctrl.restoreDocument({params:{id:'42'},user:{role:'ADMIN',userId:5}},r2);if (review === 'REJECTED') { assert.equal(r2.code,409); assert.equal(updates.length,0); } else { assert.equal(r2.code,200); assert(!updates[0].sql.split('WHERE')[0].includes('review_status')); } console.log('[PASS] restore policy '+review);count++;
   }
   console.log(`ALL ${count} CONTROLLER TESTS PASSED (MOCK DATABASE)`);
 })().catch(e=>{console.error(e);process.exitCode=1;});

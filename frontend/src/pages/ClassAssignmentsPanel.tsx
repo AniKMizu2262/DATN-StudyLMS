@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./ClassAssignmentsPanel.css";
@@ -141,7 +142,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
   }
   async function changeStatus(item: Assignment, status: "PUBLISHED" | "CLOSED", dueAt?: string | null) {
     if (!canWrite) return;
-    if (status === "CLOSED" && !window.confirm(`Đóng bài “${item.title}”? Bạn có thể mở lại sau.`)) return;
+    if (status === "CLOSED" && !(await confirmAction(`Đóng bài “${item.title}”? Bạn có thể mở lại sau.`, { title: "Đóng bài tập", confirmLabel: "Đóng bài" }))) return;
     await mutate(async () => {
       const updated = await request<Assignment>(`${endpoint}/${item.assignment_id}/status`, token, { method: "PATCH", body: JSON.stringify({ status, ...(dueAt !== undefined ? { due_at: dueAt } : {}) }) });
       apply(updated); setNotice(status === "PUBLISHED" ? (item.status === "CLOSED" ? "Đã mở lại bài tập." : "Đã công bố bài tập.") : "Đã đóng bài tập.");
@@ -179,7 +180,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
     finally { setDownloading(null); }
   }
   async function remove(item: Assignment) {
-    if (!canWrite || !window.confirm(`Xóa vĩnh viễn bài nháp “${item.title}”?`)) return;
+    if (!canWrite || !(await confirmAction(`Xóa vĩnh viễn bài nháp “${item.title}”?`, { title: "Xóa bài tập nháp", confirmLabel: "Xóa bài", tone: "danger" }))) return;
     await mutate(async () => {
       await request<{ assignment_id: number }>(`${endpoint}/${item.assignment_id}`, token, { method: "DELETE" });
       setItems(rows => rows.filter(row => row.assignment_id !== item.assignment_id));

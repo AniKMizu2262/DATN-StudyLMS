@@ -43,6 +43,7 @@ interface SourceData {
 
   // Markdown trích xuất từ Docling.
   readable_markdown?: string | null;
+  readable_text?: string | null;
 
   // Phạm vi của Markdown.
   readable_scope?: "page" | "chunk" | null;
@@ -56,7 +57,10 @@ interface SourceResponse {
 
 interface SourcePreviewProps {
   citation: Citation;
+  documentTitle?: string;
   token: string;
+  onAskSource?: () => void;
+  askDisabled?: boolean;
 }
 
 // ======================================================
@@ -416,8 +420,11 @@ function renderMarkdown(
 // ======================================================
 
 export default function SourcePreview({
+  documentTitle,
   citation,
   token,
+  onAskSource,
+  askDisabled = false,
 }: SourcePreviewProps) {
   // ====================================================
   // [04.1] STATE NGUỒN
@@ -671,16 +678,22 @@ export default function SourcePreview({
     typeof source?.readable_markdown === "string" &&
     source.readable_markdown.trim().length > 0;
 
-  // Ưu tiên Markdown Docling.
-  // Nếu chưa có thì hiển thị text dự phòng.
+  const hasPageText =
+    typeof source?.readable_text === "string" &&
+    source.readable_text.trim().length > 0;
+
+  // Ưu tiên Markdown Docling cũ, sau đó văn bản toàn trang.
+  // Nếu chưa có cache thì hiển thị chunk gốc.
   const displayedContent = source
     ? hasMarkdown
       ? source.readable_markdown ?? ""
-      : formatLegacyContent(source.content)
+      : hasPageText
+        ? source.readable_text ?? ""
+        : formatLegacyContent(source.content)
     : "";
 
   const isFullPage =
-    hasMarkdown &&
+    (hasMarkdown || hasPageText) &&
     source?.readable_scope === "page";
 
   const pdfPageUrl = pdfUrl
@@ -709,7 +722,7 @@ export default function SourcePreview({
         </span>
 
         <span className="kd-source-preview__meta">
-          Tài liệu {citation.document_id}
+          {documentTitle || `Tài liệu ${citation.document_id}`}
 
           {citation.page_number != null
             ? ` · Trang ${citation.page_number}`
@@ -774,7 +787,7 @@ export default function SourcePreview({
 
               <div className="kd-source-preview__view-switch">
                 <span className="kd-source-preview__view-hint">
-                  {hasMarkdown
+                  {hasMarkdown || hasPageText
                     ? isFullPage
                       ? "Nội dung trích xuất · Toàn trang"
                       : "Nội dung trích xuất"
@@ -805,11 +818,11 @@ export default function SourcePreview({
               {/* ====================================== */}
 
               <p className="kd-source-preview__note">
-                {hasMarkdown
+                {hasMarkdown || hasPageText
                   ? isFullPage
                     ? "Nội dung được trích xuất từ toàn trang PDF chứa nguồn tham khảo. Chunk trích dẫn có thể chỉ chiếm một phần của trang."
                     : "Nội dung đã được trích xuất và trình bày lại để dễ theo dõi."
-                  : "Tài liệu chưa có dữ liệu Docling. Đang hiển thị văn bản dự phòng từ hệ thống."}
+                  : "Tài liệu chưa có cache toàn trang. Đang hiển thị đoạn nguồn gốc từ hệ thống."}
               </p>
 
               {/* ====================================== */}
@@ -817,6 +830,12 @@ export default function SourcePreview({
               {/* ====================================== */}
 
               <div className="kd-source-preview__toolbar">
+                {onAskSource && (
+                  <button type="button" className="kd-source-preview__ask-button"
+                    onClick={onAskSource} disabled={askDisabled}>
+                    Hỏi sâu về nguồn này
+                  </button>
+                )}
                 <button
                   type="button"
                   className="kd-source-preview__pdf-button"

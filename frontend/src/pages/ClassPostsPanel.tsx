@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./ClassPostsPanel.css";
@@ -60,7 +61,7 @@ function Comments({ post, request, userId, manager, archived, onCount }: { post:
         </form> : <p className="kd-feed__body">{c.content}</p>}
         {!archived && <div className="kd-feed__actions">
           {Number(c.user_id) === userId && editing !== c.comment_id && <button type="button" disabled={busy} onClick={() => { setEditing(c.comment_id); setEditText(c.content); }}>Sửa</button>}
-          {(manager || Number(c.user_id) === userId) && <button type="button" disabled={busy} onClick={() => { if (window.confirm("Xóa bình luận này?")) void run(async () => { await request(`${base}/${c.comment_id}`, { method: "DELETE" }); onCount(-1); setReload(v => v + 1); }); }}>Xóa</button>}
+          {(manager || Number(c.user_id) === userId) && <button type="button" disabled={busy} onClick={async () => { if ((await confirmAction("Xóa bình luận này?", { title: "Xóa bình luận", confirmLabel: "Xóa bình luận", tone: "danger" }))) void run(async () => { await request(`${base}/${c.comment_id}`, { method: "DELETE" }); onCount(-1); setReload(v => v + 1); }); }}>Xóa</button>}
         </div>}
       </div>
     </article>)}
@@ -178,7 +179,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
     </form>)}
     {loading ? <p className="kd-feed__muted">Đang tải bài đăng...</p> : !posts.length && !error && <p className="kd-feed__empty">Lớp chưa có bài đăng mới.</p>}
     {posts.map(post => <article className="kd-feed__card" key={post.post_id}>
-      <div className="kd-feed__row"><div className="kd-feed__author"><span className="kd-feed__avatar" aria-hidden="true">{post.author_name.slice(0, 2).toUpperCase()}</span><div className="kd-feed__meta"><strong>{post.author_name}</strong><span>{roleText(post.author_role)} · {dateText(post.created_at)}</span></div></div>{canWrite && <div className="kd-feed__actions"><button type="button" disabled={busy || editor !== null} onClick={() => start(post)}>Sửa</button><button type="button" disabled={busy || editor !== null} onClick={() => { if (window.confirm("Xóa bài đăng và các bình luận? PDF gốc vẫn được giữ lại.")) void run(async () => { await request(`/${post.post_id}`, { method: "DELETE" }); setReload(v => v + 1); }); }}>Xóa</button></div>}</div>
+      <div className="kd-feed__row"><div className="kd-feed__author"><span className="kd-feed__avatar" aria-hidden="true">{post.author_name.slice(0, 2).toUpperCase()}</span><div className="kd-feed__meta"><strong>{post.author_name}</strong><span>{roleText(post.author_role)} · {dateText(post.created_at)}</span></div></div>{canWrite && <div className="kd-feed__actions"><button type="button" disabled={busy || editor !== null} onClick={() => start(post)}>Sửa</button><button type="button" disabled={busy || editor !== null} onClick={async () => { if ((await confirmAction("Xóa bài đăng và các bình luận? PDF gốc vẫn được giữ lại.", { title: "Xóa bài đăng", confirmLabel: "Xóa bài đăng", tone: "danger" }))) void run(async () => { await request(`/${post.post_id}`, { method: "DELETE" }); setReload(v => v + 1); }); }}>Xóa</button></div>}</div>
       <h3>{post.title}</h3>{post.content && <p className="kd-feed__body">{post.content}</p>}
       {post.documents.map(d => <div className="kd-feed__attachment" key={d.document_id}><span className="material-symbols-outlined kd-feed__pdf" aria-hidden="true">picture_as_pdf</span><div className="kd-feed__doc"><strong>{d.title}</strong><small>PDF · {Math.round(Number(d.file_size) / 1024)} KB</small></div><button type="button" onClick={() => onOpenPdf(d)}>Đọc PDF</button>{onAsk && <button type="button" onClick={() => onAsk(d.document_id)}>Hỏi AI</button>}</div>)}
       <button className="kd-feed__comment-toggle" type="button" aria-expanded={openComments.includes(post.post_id)} onClick={() => setOpenComments(old => old.includes(post.post_id) ? old.filter(id => id !== post.post_id) : [...old, post.post_id])}><span className="material-symbols-outlined" aria-hidden="true">chat_bubble_outline</span>{post.comment_count} bình luận · {openComments.includes(post.post_id) ? "Thu gọn" : "Xem / trao đổi"}</button>

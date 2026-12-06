@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 
 import { useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../services/api";
@@ -321,14 +322,12 @@ export default function AdminTeacherRequestsPage({
       return;
     }
 
-    const confirmed = window.confirm(
-      decision === "APPROVED"
+    const confirmed = (await confirmAction(decision === "APPROVED"
         ? `Đã đối chiếu thông tin của ${item.full_name} ` +
           `(${item.email}) với hồ sơ nhà trường ` +
           "và xác nhận cấp TEACHER?"
         : `Xác nhận từ chối hồ sơ #${item.request_id} ` +
-          `của ${item.full_name}?`
-    );
+          `của ${item.full_name}?`, { title: decision === "APPROVED" ? "Duyệt hồ sơ giảng viên" : "Từ chối hồ sơ", confirmLabel: decision === "APPROVED" ? "Duyệt hồ sơ" : "Từ chối", tone: decision === "APPROVED" ? "primary" : "danger" }));
 
     if (!confirmed) return;
 

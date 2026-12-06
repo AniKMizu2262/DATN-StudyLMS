@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { confirmAction } from "./confirmAction";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -26,13 +27,23 @@ import "./RagChat.css";
 // - Backend tiếp tục kiểm tra quyền truy cập
 // ======================================================
 
-interface Citation {
+interface LibraryCitation {
+  source_type?: "library";
   source_number: number;
   document_id: number;
   chunk_id: number;
   page_number: number | null;
   score?: number;
 }
+
+interface AttachmentCitation {
+  source_type: "attachment";
+  source_number: number;
+  file_name: string;
+  page_number: number;
+  excerpt: string;
+}
+type Citation = LibraryCitation | AttachmentCitation;
 
 interface RagResponse {
   success: boolean;
@@ -93,6 +104,8 @@ interface ChatTurn {
   model?: string | null;
   citations?: Citation[];
   error?: string;
+  focusedSource?: LibraryCitation;
+  attachmentName?: string;
 }
 
 interface RagChatProps {
@@ -208,6 +221,8 @@ const restoreChatTurns = (
       lastTurn.answer = message.content;
       lastTurn.model = message.model;
       lastTurn.citations = citations;
+      const attached = citations.find((citation): citation is AttachmentCitation => citation.source_type === "attachment");
+      if (attached) lastTurn.attachmentName = attached.file_name;
     } else {
       restored.push({
         id: nextId++,
@@ -292,6 +307,15 @@ export default function RagChat({
 
   const [question, setQuestion] =
     useState("");
+
+  const [focusedSource, setFocusedSource] = useState<LibraryCitation | null>(null);
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [retryFileRequired, setRetryFileRequired] = useState("");
+  const attachmentInput = useRef<HTMLInputElement>(null);
+  const [historyHidden, setHistoryHidden] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [showDocuments, setShowDocuments] = useState(false);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
 
   const [turns, setTurns] =
     useState<ChatTurn[]>([]);
@@ -386,6 +410,9 @@ export default function RagChat({
     }
 
     // Mở một cuộc hội thoại mới.
+    setFocusedSource(null);
+    setAttachment(null);
+    setRetryFileRequired("");
     setActiveSessionId(null);
     setTurns([]);
     setQuestion("");
@@ -578,6 +605,9 @@ export default function RagChat({
         setHistoryError("");
         setSessions([]);
         setTurns([]);
+        setFocusedSource(null);
+        setAttachment(null);
+        setRetryFileRequired("");
         setActiveSessionId(null);
         setQuestion("");
 
@@ -814,6 +844,9 @@ export default function RagChat({
         restored.length + 1;
 
       setTurns(restored);
+      setAttachment(null);
+      setRetryFileRequired("");
+      setFocusedSource(null);
       setActiveSessionId(sessionId);
 
       setQuestion("");
@@ -866,6 +899,9 @@ export default function RagChat({
     sessionRequestRef.current?.abort();
     sessionRequestRef.current = null;
 
+    setFocusedSource(null);
+    setAttachment(null);
+    setRetryFileRequired("");
     setActiveSessionId(null);
     setTurns([]);
     setQuestion("");
@@ -963,10 +999,11 @@ export default function RagChat({
     if (isNavigationDisabled) return;
 
     const confirmed =
-      window.confirm(
+      (await confirmAction(
         `Xóa hội thoại #${sessionId}?\n\n` +
-          "Các tin nhắn trong phiên cũng sẽ bị xóa."
-      );
+          "Các tin nhắn trong phiên cũng sẽ bị xóa.",
+        { title: "Xóa hội thoại", confirmLabel: "Xóa hội thoại", tone: "danger" }
+      ));
 
     if (!confirmed) return;
 
@@ -1004,6 +1041,9 @@ export default function RagChat({
       if (
         activeSessionId === sessionId
       ) {
+        setFocusedSource(null);
+        setAttachment(null);
+        setRetryFileRequired("");
         setActiveSessionId(null);
         setTurns([]);
         setQuestion("");
@@ -1044,6 +1084,8 @@ export default function RagChat({
 
     if (!target) return;
 
+    const attachmentSource = target.querySelector<HTMLDetailsElement>(".kd-chat__attachment-source");
+    if (attachmentSource) attachmentSource.open = true;
     const trigger =
       target.querySelector<HTMLButtonElement>(
         ".kd-source-preview__trigger"
@@ -1078,6 +1120,23 @@ export default function RagChat({
   // ====================================================
   // [16] GỬI CÂU HỎI
   // ====================================================
+
+  const focusOnSource = (source: LibraryCitation) => {
+    if (isNavigationDisabled) return;
+    const doc = publicDocuments.find(item => Number(item.document_id) === Number(source.document_id));
+    if (!doc) {
+      setFormError("Tài liệu của nguồn này không còn trong danh sách được phép hỏi đáp.");
+      questionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    setSelectedSubjectKey(getSubjectKey(doc));
+    setDocumentId(String(doc.document_id));
+    setFocusedSource(source);
+    setFormError("");
+    setQuestion(previous => previous.trim() ? previous : "Giải thích chi tiết nội dung của nguồn này giúp tôi.");
+    questionRef.current?.focus();
+    questionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const sendQuestion = async () => {
     if (
@@ -1123,6 +1182,12 @@ export default function RagChat({
       return;
     }
 
+    if (retryFileRequired && (!attachment || attachment.name !== retryFileRequired)) {
+      setFormError(`Vui lòng chọn lại PDF ${retryFileRequired} trước khi gửi lại câu hỏi.`);
+      return;
+    }
+    const source = focusedSource && Number(focusedSource.document_id) === parsedDocumentId
+      ? focusedSource : null;
     const turnId =
       nextTurnId.current++;
 
@@ -1144,6 +1209,8 @@ export default function RagChat({
           parsedDocumentId,
         question:
           cleanQuestion,
+        ...(source ? { focusedSource: source } : {}),
+        ...(attachment ? { attachmentName: attachment.name } : {}),
       },
     ]);
 
@@ -1153,6 +1220,7 @@ export default function RagChat({
           parsedDocumentId,
         question:
           cleanQuestion,
+        ...(source ? { source_chunk_id: source.chunk_id } : {}),
         ...(activeSessionId !== null
           ? {
               session_id:
@@ -1161,15 +1229,20 @@ export default function RagChat({
           : {}),
       };
 
+      let payload: string | FormData = JSON.stringify(body);
+      if (attachment) {
+        const form = new FormData();
+        for (const [key, value] of Object.entries(body)) form.append(key, String(value));
+        form.append("attachment", attachment);
+        payload = form;
+      }
       const response =
         await apiRequest<
           RagResponse
         >("/rag/ask", {
           method: "POST",
           token,
-          body: JSON.stringify(
-            body
-          ),
+          body: payload,
         });
 
       if (
@@ -1214,6 +1287,7 @@ export default function RagChat({
           )
       );
 
+      setRetryFileRequired("");
       setActiveSessionId(
         result.session_id
       );
@@ -1328,6 +1402,9 @@ export default function RagChat({
       );
     }
 
+    setFocusedSource(turn.focusedSource ?? null);
+    setRetryFileRequired(turn.attachmentName ?? "");
+    if (!turn.attachmentName || attachment?.name !== turn.attachmentName) setAttachment(null);
     setQuestion(turn.question);
     setFormError("");
   };
@@ -1338,34 +1415,18 @@ export default function RagChat({
 
   return (
     <section
-      className="kd-chat"
+      className={`kd-chat kd-chat--modern${historyHidden ? " kd-chat--history-hidden" : ""}`}
       aria-label="Kdocument AI"
     >
       {/* HEADER */}
 
       <header className="kd-chat__header">
         <div className="kd-chat__brand">
-          <div className="kd-chat__brand-icon">
-            ✦
-          </div>
-
-          <div>
-            <p className="kd-chat__eyebrow">
-              TRỢ LÝ HỌC TẬP
-            </p>
-
-            <h2>Kdocument AI</h2>
-
-            <p className="kd-chat__subtitle">
-              Hỏi đáp dựa trên tài liệu học tập
-              có nguồn tham khảo.
-            </p>
-          </div>
+          <button type="button" className="kd-chat__icon-button" title={historyHidden ? "Mở lịch sử" : "Thu gọn lịch sử"} aria-label={historyHidden ? "Mở lịch sử" : "Thu gọn lịch sử"} aria-expanded={!historyHidden} onClick={() => setHistoryHidden(v => !v)}>☰</button>
+          <div className="kd-chat__brand-icon">✦</div>
+          <div><h2>Kdocument AI</h2><p className="kd-chat__subtitle">Trợ lý học tập · Hỏi đáp có nguồn</p></div>
         </div>
-
-        <span className="kd-chat__badge">
-          RAG
-        </span>
+        <button type="button" className="kd-chat__header-new" onClick={startNewChat} disabled={isNavigationDisabled}>＋ Chat mới</button>
       </header>
 
       {/* SIDEBAR + CONVERSATION */}
@@ -1392,6 +1453,7 @@ export default function RagChat({
             </button>
           </div>
 
+          <input className="kd-chat__history-search" type="search" aria-label="Tìm hội thoại" placeholder="Tìm hội thoại..." value={historySearch} onChange={e => setHistorySearch(e.target.value)} />
           {historyError && (
             <p
               className="kd-chat__history-error"
@@ -1415,7 +1477,7 @@ export default function RagChat({
             )}
 
           <div className="kd-chat__history-list">
-            {sessions.map(
+            {sessions.filter(session => session.title.toLocaleLowerCase("vi").includes(historySearch.trim().toLocaleLowerCase("vi"))).map(
               (session) => (
                 <div
                   key={
@@ -1536,12 +1598,10 @@ export default function RagChat({
                           {session.title}
                         </span>
 
-                        <span className="kd-chat__history-id">
-                          Phiên #
-                          {session.session_id}
-                        </span>
+
                       </button>
 
+                      <details className="kd-chat__history-menu"><summary aria-label="Thao tác hội thoại" title="Thao tác hội thoại">⋯</summary>
                       <div className="kd-chat__history-actions">
                         <button
                           type="button"
@@ -1579,7 +1639,7 @@ export default function RagChat({
                         >
                           Xóa
                         </button>
-                      </div>
+                      </div></details>
                     </>
                   )}
                 </div>
@@ -1613,15 +1673,15 @@ export default function RagChat({
                   </div>
 
                   <h3>
-                    Bạn muốn tìm hiểu điều gì?
+                    Hôm nay bạn muốn học gì?
                   </h3>
 
                   <p>
-                    Chọn môn học và tài liệu,
-                    sau đó đặt câu hỏi.
-                    Kdocument AI sẽ lưu
-                    lịch sử hội thoại.
+                    Chọn học liệu, đặt câu hỏi hoặc đính kèm PDF để cùng phân tích.
                   </p>
+                  <div className="kd-chat__suggestions">
+                    {[["Tóm tắt tài liệu", "Tóm tắt các kiến thức trọng tâm của tài liệu."], ["Giải bài tập", "Giải thích và giải một bài tập ví dụ trong tài liệu."], ["Giải thích kiến thức", "Giải thích các khái niệm chính kèm ví dụ."], ["Ôn tập bài học", "Đưa ra các câu hỏi ôn tập dựa trên tài liệu."]].map(([title, prompt]) => <button key={title} type="button" disabled={isNavigationDisabled} onClick={() => { setQuestion(prompt); questionRef.current?.focus(); }}>{title}<small>↗</small></button>)}
+                  </div>
                 </div>
               )}
 
@@ -1650,8 +1710,12 @@ export default function RagChat({
                           : ""}
                       </span>
 
+                      {turn.attachmentName && <span className="kd-chat__attachment-chip">📎 {turn.attachmentName}</span>}
                       <p>
                         {turn.question}
+                        {turn.focusedSource && (
+                          <small className="kd-chat__focused-turn">Hỏi theo nguồn · Chunk #{turn.focusedSource.chunk_id}</small>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1786,19 +1850,26 @@ export default function RagChat({
                                         anchorId
                                       }
                                       key={
-                                        `${source.document_id}-` +
-                                        `${source.chunk_id}-` +
-                                        `${source.source_number}`
+                                        source.source_number
                                       }
                                     >
-                                      <SourcePreview
+                                      {source.source_type === "attachment" ? (
+                                        <details className="kd-chat__attachment-source">
+                                          <summary>[NGUỒN {source.source_number}] · PDF đính kèm · {source.file_name} · Trang {source.page_number}</summary>
+                                          <div>{source.excerpt}</div>
+                                          <small>Đoạn văn bản được dùng trong lượt hỏi; file gốc không lưu trên máy chủ.</small>
+                                        </details>
+                                      ) : <SourcePreview
+                                        documentTitle={publicDocuments.find(doc => Number(doc.document_id) === Number(source.document_id))?.title}
                                         citation={
                                           source
                                         }
                                         token={
                                           token
                                         }
-                                      />
+                                        onAskSource={() => focusOnSource(source)}
+                                        askDisabled={isNavigationDisabled}
+                                      />}
                                     </div>
                                   );
                                 }
@@ -1810,11 +1881,7 @@ export default function RagChat({
                       {/* ANSWER FOOTER */}
 
                       <div className="kd-chat__answer-footer">
-                        <span className="kd-chat__model">
-                          {turn.model
-                            ? `Model: ${turn.model}`
-                            : ""}
-                        </span>
+                        {turn.model && <details className="kd-chat__model"><summary>Thông tin câu trả lời</summary><span>Model: {turn.model}</span></details>}
 
                         <button
                           type="button"
@@ -1851,7 +1918,7 @@ export default function RagChat({
                         </span>
 
                         <span>
-                          Đang tìm thông tin trong tài liệu
+                          {turn.attachmentName ? "Đang đọc PDF đính kèm và tìm nguồn học liệu..." : "Đang tìm thông tin trong tài liệu..."}
                         </span>
 
                         <span className="kd-chat__thinking-dots">
@@ -1897,7 +1964,12 @@ export default function RagChat({
             className="kd-chat__composer"
             onSubmit={handleSubmit}
           >
+            <div className="kd-chat__composer-tools">
+              <button type="button" className="kd-chat__doc-toggle" onClick={() => setShowDocuments(v => !v)} aria-expanded={showDocuments || !selectedDocument}>{selectedDocument ? `▤ ${selectedDocument.title}` : "▤ Chọn học liệu gốc"} {showDocuments ? "▴" : "▾"}</button>
+              <span className="kd-chat__composer-caption">{attachment ? "Đối chiếu 2 tài liệu" : "Hỏi theo học liệu"}</span>
+            </div>
             <div
+              hidden={Boolean(selectedDocument) && !showDocuments}
               className="kd-chat__document-field"
               style={{
                 display: "grid",
@@ -1939,6 +2011,7 @@ export default function RagChat({
                     onChange={(
                       event
                     ) => {
+                      setFocusedSource(null);
                       setSelectedSubjectKey(
                         event.target.value
                       );
@@ -2007,6 +2080,7 @@ export default function RagChat({
                     onChange={(
                       event
                     ) => {
+                      setFocusedSource(null);
                       setDocumentId(
                         event.target.value
                       );
@@ -2114,7 +2188,22 @@ export default function RagChat({
             </div>
 
             {/* CÂU HỎI */}
+            {focusedSource && Number(focusedSource.document_id) === Number(documentId) && (
+              <div className="kd-chat__focused-source" role="status">
+                <span>Đang hỏi theo nguồn · {focusedSource.page_number != null ? `Trang ${focusedSource.page_number} · ` : ""}Chunk #{focusedSource.chunk_id}</span>
+                <button type="button" onClick={() => setFocusedSource(null)} disabled={isNavigationDisabled}>Bỏ chọn ×</button>
+              </div>
+            )}
 
+            {retryFileRequired && !attachment && <div className="kd-chat__attachment-chip"><span>Chọn lại PDF: {retryFileRequired}</span><button type="button" onClick={() => setRetryFileRequired("")}>Bỏ yêu cầu</button></div>}
+            {attachment && <div className="kd-chat__attachment-chip"><span>📎 {attachment.name} · {(attachment.size / 1048576).toFixed(1)} MB</span><button type="button" aria-label="Bỏ PDF đính kèm" disabled={isNavigationDisabled} onClick={() => { setAttachment(null); setRetryFileRequired(""); }}>×</button></div>}
+            <input ref={attachmentInput} type="file" accept=".pdf,application/pdf" hidden onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              if (!/\.pdf$/i.test(file.name) || file.size === 0 || file.size > 10 * 1024 * 1024) { setFormError("Chọn PDF hợp lệ, tối đa 10 MB."); return; }
+              setAttachment(file); setFormError("");
+            }} />
             <label
               className="kd-chat__question-label"
               htmlFor="kd-question"
@@ -2124,7 +2213,8 @@ export default function RagChat({
 
             <textarea
               id="kd-question"
-              rows={3}
+              ref={questionRef}
+              rows={2}
               maxLength={1000}
               value={question}
               onChange={(event) =>
@@ -2135,7 +2225,7 @@ export default function RagChat({
               onKeyDown={
                 handleKeyDown
               }
-              placeholder="Ví dụ: Tài liệu này giải thích điều gì?"
+              placeholder="Hỏi Kdocument AI về tài liệu học tập..."
               disabled={
                 isNavigationDisabled
               }
@@ -2155,6 +2245,7 @@ export default function RagChat({
             {/* FOOTER */}
 
             <div className="kd-chat__composer-footer">
+              <button type="button" className="kd-chat__icon-button kd-chat__attach-button" title="Đính kèm PDF riêng (10 MB, 100 trang)" aria-label="Đính kèm PDF riêng" disabled={isNavigationDisabled} onClick={() => attachmentInput.current?.click()}>＋</button>
               <div className="kd-chat__keyboard-hint">
                 <span>
                   {question.length}
@@ -2178,7 +2269,7 @@ export default function RagChat({
               >
                 {isSending
                   ? "Đang gửi..."
-                  : "Gửi câu hỏi"}
+                  : "Gửi"}
 
                 <span
                   aria-hidden="true"
@@ -2189,9 +2280,7 @@ export default function RagChat({
             </div>
 
             <p className="kd-chat__disclaimer">
-              Lịch sử được lưu theo tài khoản.
-              Quyền truy cập tài liệu được kiểm tra
-              trên backend.
+              AI có thể mắc lỗi. Hãy đối chiếu với tài liệu gốc. PDF đính kèm được gửi khi hỏi; đoạn liên quan được gửi tới nhà cung cấp AI và có thể lưu trong lịch sử riêng. Tối đa 10 MB / 100 trang, không lưu file gốc.
             </p>
           </form>
         </div>

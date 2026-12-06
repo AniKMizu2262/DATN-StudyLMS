@@ -28,19 +28,18 @@ const {
 // QUY TẮC NGHIỆP VỤ:
 // 1. ADMIN xử lý tài liệu dùng chung.
 // 2. TEACHER xử lý tài liệu của môn được phân công.
-// 3. Tài liệu phải APPROVED và đang PENDING.
+// 3. Tài liệu phải APPROVED; cho phép phục hồi PENDING/FAILED/PROCESSING.
 // 4. Chỉ chuyển READY khi toàn bộ chunk và embedding
 //    được lưu thành công trong một transaction MySQL.
 //
 // BỔ SUNG DAY20:
-// - Tự động tạo cache Docling sau khi commit.
+// - Tái sử dụng văn bản theo trang để tạo cache sau khi commit.
 // - Không thay đổi dữ liệu RAG đã lưu.
 // - Lỗi cache không làm thất bại xử lý RAG.
 // ======================================================
 
-// Giới hạn dành cho giai đoạn thử nghiệm.
-// Tránh quá tải CPU khi xử lý PDF quá lớn.
-const MAX_TEST_CHUNKS = 200;
+// Giới hạn số chunk để bảo vệ tài nguyên máy chủ.
+const MAX_TEST_CHUNKS = 10000;
 
 // Chống xử lý trùng trong CÙNG một tiến trình Node.js.
 //
@@ -159,7 +158,7 @@ const normalizeEmbedding = (vector) => {
             (value) =>
                 typeof value === "number" &&
                 Number.isFinite(value)
-        )
+        ) || !values.some((value) => value !== 0)
     ) {
         throw new Error(
             "Embedding có số chiều hoặc giá trị không hợp lệ"
@@ -168,6 +167,53 @@ const normalizeEmbedding = (vector) => {
 
     return values;
 };
+
+// Chỉ tái sử dụng chunk nếu khớp nội dung, vị trí và trang của PDF hiện tại.
+// Không xóa hoặc thay đổi chunk_id: lịch sử hội thoại có thể đang tham chiếu.
+const RETRY_STATUSES = new Set(["PENDING", "FAILED", "PROCESSING"]);
+
+function conflict(message) {
+    return Object.assign(new Error(message), { statusCode: 409 });
+}
+
+async function loadExistingChunks(db, documentId) {
+    const [rows] = await db.query(
+        `SELECT c.chunk_id, c.chunk_index, c.page_number, c.text,
+                e.model, e.dimension, e.embedding
+         FROM rag_chunks c
+         LEFT JOIN rag_embeddings e ON e.chunk_id = c.chunk_id AND e.model = ?
+         WHERE c.document_id = ?
+         ORDER BY c.chunk_index, c.chunk_id`,
+        [MODEL_NAME, documentId]
+    );
+    return rows;
+}
+
+function isValidStoredVector(row) {
+    if (!row || row.model !== MODEL_NAME || Number(row.dimension) !== EMBEDDING_DIM) return false;
+    try {
+        const raw = Buffer.isBuffer(row.embedding) ? row.embedding.toString("utf8") : row.embedding;
+        normalizeEmbedding(typeof raw === "string" ? JSON.parse(raw) : raw);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function matchExistingChunks(rows, chunks) {
+    const byIndex = new Map();
+    for (const row of rows) {
+        const index = Number(row.chunk_index);
+        const expected = chunks[index];
+        if (!Number.isSafeInteger(index) || index < 0 || !expected ||
+            Number(row.page_number) !== expected.page_number || row.text !== expected.text ||
+            byIndex.has(index)) {
+            throw conflict("Dữ liệu RAG cũ không khớp PDF hiện tại hoặc bị trùng. Đã giữ nguyên dữ liệu và nguồn trích dẫn; cần kiểm tra trước khi lập chỉ mục lại.");
+        }
+        byIndex.set(index, row);
+    }
+    return byIndex;
+}
 
 // ======================================================
 // [D] API XỬ LÝ PDF CHO RAG
@@ -292,15 +338,12 @@ const processDocumentForRag = async (req, res) => {
             });
         }
 
-        // PENDING: chưa được xử lý thành công cho RAG.
-        //
-        // Không cho chạy lại trên tài liệu READY
-        // để tránh ghi đè chunks và embeddings cũ.
-        if (document.status !== "PENDING") {
-            return res.status(409).json({
-                success: false,
-                message: "Chỉ xử lý tài liệu đang PENDING"
-            });
+        // READY là idempotent: không tạo dữ liệu trùng khi client gửi lại.
+        if (document.status === "READY") {
+            return res.status(200).json({ success: true, message: "Tài liệu đã sẵn sàng hỏi AI", data: { document_id: documentId, status: "READY", already_ready: true } });
+        }
+        if (!RETRY_STATUSES.has(document.status)) {
+            return res.status(409).json({ success: false, message: "Trạng thái tài liệu không hỗ trợ xử lý lại" });
         }
 
         // ==================================================
@@ -332,20 +375,8 @@ const processDocumentForRag = async (req, res) => {
         // [08] KIỂM TRA DỮ LIỆU RAG CŨ
         // ==================================================
 
-        const [existingChunks] = await pool.query(
-            `SELECT chunk_id
-             FROM rag_chunks
-             WHERE document_id = ?
-             LIMIT 1`,
-            [documentId]
-        );
-
-        if (existingChunks.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "Tài liệu đã có dữ liệu chunk"
-            });
-        }
+        const existingChunks = await loadExistingChunks(pool, documentId);
+        console.log(`[RAG #${documentId}] Bắt đầu kiểm tra PDF; ${existingChunks.length} chunk cũ.`);
 
         // ==================================================
         // [09] TRÍCH XUẤT PDF
@@ -381,7 +412,7 @@ const processDocumentForRag = async (req, res) => {
             });
         }
 
-        // Giữ giới hạn cũ để tránh thay đổi hành vi hệ thống.
+        // Giới hạn số chunk mỗi tài liệu.
         if (chunks.length > MAX_TEST_CHUNKS) {
             return res.status(422).json({
                 success: false,
@@ -403,19 +434,17 @@ const processDocumentForRag = async (req, res) => {
         //
         // Không nên giữ transaction và khóa MySQL
         // trong lúc chờ mô hình tính toán.
-        const vectors = [];
-
-        for (const chunk of chunks) {
-            const rawVector = await createEmbedding(
-                chunk.text
-            );
-
-            // Không lưu vector sai chiều hoặc có NaN.
-            const vector = normalizeEmbedding(
-                rawVector
-            );
-
-            vectors.push(vector);
+        const oldByIndex = matchExistingChunks(existingChunks, chunks);
+        const vectors = new Map();
+        for (const [i, chunk] of chunks.entries()) {
+            const old = oldByIndex.get(chunk.chunk_index);
+            if (!isValidStoredVector(old)) {
+                const rawVector = await createEmbedding(chunk.text);
+                vectors.set(chunk.chunk_index, normalizeEmbedding(rawVector));
+            }
+            if ((i + 1) % 25 === 0 || i + 1 === chunks.length) {
+                console.log(`[RAG #${documentId}] Kiểm tra/tạo vector ${i + 1}/${chunks.length}`);
+            }
         }
 
         // ==================================================
@@ -470,7 +499,7 @@ const processDocumentForRag = async (req, res) => {
 
         if (
             !current ||
-            current.status !== "PENDING" ||
+            !RETRY_STATUSES.has(current.status) ||
             current.review_status !== "APPROVED" ||
             current.file_key !== document.file_key ||
             !permissionValid
@@ -489,70 +518,41 @@ const processDocumentForRag = async (req, res) => {
 
         // Phòng trường hợp một request khác đã hoàn tất
         // việc xử lý khi request này còn tạo embedding.
-        const [oldChunks] = await connection.query(
-            `SELECT chunk_id
-             FROM rag_chunks
-             WHERE document_id = ?
-             LIMIT 1`,
-            [documentId]
-        );
-
-        if (oldChunks.length > 0) {
-            const error = new Error(
-                "Tài liệu đã có dữ liệu chunk"
-            );
-
-            error.statusCode = 409;
-            throw error;
+        const lockedChunks = await loadExistingChunks(connection, documentId);
+        const lockedByIndex = matchExistingChunks(lockedChunks, chunks);
+        // Không ghi đè nếu một tiến trình khác đã thay đổi dữ liệu trong lúc tạo vector.
+        if (JSON.stringify(lockedChunks) !== JSON.stringify(existingChunks)) {
+            throw conflict("Dữ liệu AI vừa thay đổi; hãy làm mới và thử lại.");
         }
 
-        // ==================================================
-        // [15] LƯU CHUNKS VÀ EMBEDDINGS
-        // ==================================================
-
-        // Mỗi chunk được INSERT trước để lấy chunk_id.
-        // Sau đó embedding được lưu theo chunk_id.
-        //
-        // Tất cả INSERT đều dùng chung transaction.
-        for (let i = 0; i < chunks.length; i++) {
-            const chunk = chunks[i];
-
-            // Lưu nội dung chunk và thông tin trang.
-            const [inserted] = await connection.query(
-                `INSERT INTO rag_chunks (
-                    document_id,
-                    chunk_index,
-                    page_number,
-                    text,
-                    char_count
-                 ) VALUES (?, ?, ?, ?, ?)`,
-                [
-                    documentId,
-                    chunk.chunk_index,
-                    chunk.page_number,
-                    chunk.text,
-                    chunk.char_count
-                ]
-            );
-
-            // Lưu vector tương ứng với chunk vừa tạo.
-            //
-            // JSON.stringify(vectors[i]) tạo JSON array,
-            // ví dụ [0.1, 0.2, ...].
-            await connection.query(
-                `INSERT INTO rag_embeddings (
-                    chunk_id,
-                    model,
-                    dimension,
-                    embedding
-                 ) VALUES (?, ?, ?, ?)`,
-                [
-                    inserted.insertId,
-                    MODEL_NAME,
-                    EMBEDDING_DIM,
-                    JSON.stringify(vectors[i])
-                ]
-            );
+        // Bổ sung chunk còn thiếu, phục hồi vector lỗi. Giữ nguyên các chunk cũ hợp lệ.
+        for (const chunk of chunks) {
+            const old = lockedByIndex.get(chunk.chunk_index);
+            let chunkId = old?.chunk_id;
+            if (!old) {
+                const [inserted] = await connection.query(
+                    `INSERT INTO rag_chunks (document_id, chunk_index, page_number, text, char_count)
+                     VALUES (?, ?, ?, ?, ?)`,
+                    [documentId, chunk.chunk_index, chunk.page_number, chunk.text, chunk.char_count]
+                );
+                chunkId = inserted.insertId;
+            }
+            if (vectors.has(chunk.chunk_index)) {
+                // Chỉ thay vector thuộc model hiện tại, không xóa chunk hay lịch sử.
+                // Upsert còn hỗ trợ schema cũ có UNIQUE(chunk_id) thay vì UNIQUE(chunk_id,model).
+                await connection.query(
+                    `INSERT INTO rag_embeddings (chunk_id, model, dimension, embedding)
+                     VALUES (?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE model = VALUES(model), dimension = VALUES(dimension), embedding = VALUES(embedding)`,
+                    [chunkId, MODEL_NAME, EMBEDDING_DIM, JSON.stringify(vectors.get(chunk.chunk_index))]
+                );
+            }
+        }
+        // Đối chiếu lần cuối trước khi chuyển READY, kể cả trường hợp schema cũ.
+        const finalRows = await loadExistingChunks(connection, documentId);
+        const finalByIndex = matchExistingChunks(finalRows, chunks);
+        if (finalByIndex.size !== chunks.length || !finalRows.every(isValidStoredVector)) {
+            throw conflict("Dữ liệu AI chưa đầy đủ sau khi phục hồi. Đã hoàn tác thay đổi.");
         }
 
         // ==================================================
@@ -568,7 +568,7 @@ const processDocumentForRag = async (req, res) => {
             `UPDATE documents
              SET status = 'READY'
              WHERE document_id = ?
-               AND status = 'PENDING'
+               AND status IN ('PENDING', 'FAILED', 'PROCESSING')
                AND review_status = 'APPROVED'
                AND deleted_at IS NULL`,
             [documentId]
@@ -591,20 +591,20 @@ const processDocumentForRag = async (req, res) => {
         transactionStarted = false;
 
         // ==================================================
-        // [18] TỰ ĐỘNG TẠO CACHE DOCLING
+        // [18] TẠO CACHE VĂN BẢN THEO TRANG
         // ==================================================
 
-        // Giải phóng connection trước khi xử lý Docling.
-        // Tránh giữ kết nối MySQL khi Python đang chạy.
+        // Giải phóng connection trước khi ghi cache nguồn.
         connection.release();
         connection = null;
 
         // Cache chỉ phục vụ giao diện xem nguồn.
         // Không ảnh hưởng dữ liệu chunk và embedding.
+        console.log(`[RAG #${documentId}] Đã lưu ${chunks.length} chunk, ${vectors.size} vector mới; đang ghi cache văn bản theo trang.`);
         let previewStatus = "READY";
 
         try {
-            await ensureSourcePreviewCache(documentId);
+            await ensureSourcePreviewCache(documentId, document.file_key, pdf.pages);
         } catch (previewError) {
             previewStatus = "UNAVAILABLE";
 
@@ -625,6 +625,8 @@ const processDocumentForRag = async (req, res) => {
                 document_id: documentId,
                 total_pages: pdf.totalPages,
                 total_chunks: chunks.length,
+                reused_chunks: oldByIndex.size,
+                generated_embeddings: vectors.size,
                 embedding_model: MODEL_NAME,
                 status: "READY",
                 preview_status: previewStatus

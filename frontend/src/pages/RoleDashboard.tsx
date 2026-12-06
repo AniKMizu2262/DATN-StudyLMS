@@ -1,3 +1,4 @@
+import { confirmAction } from "../components/confirmAction";
 
 import {
   useEffect,
@@ -764,9 +765,7 @@ export default function RoleDashboard({
 
     if (
       next === "ARCHIVED" &&
-      !window.confirm(
-        "Lưu trữ lớp? Sinh viên mới sẽ không thể tham gia cho tới khi kích hoạt lại."
-      )
+      !(await confirmAction("Lưu trữ lớp? Sinh viên mới sẽ không thể tham gia cho tới khi kích hoạt lại.", { title: "Lưu trữ lớp học", confirmLabel: "Lưu trữ" }))
     ) {
       return;
     }
@@ -854,7 +853,7 @@ export default function RoleDashboard({
 
   const handleRemoveMaterial = async (doc: LearningDocument) => {
     if (!selectedClassId || !canEditMaterials || busy || materialsLoading) return;
-    if (!window.confirm(`Gỡ “${doc.title}” khỏi lớp? PDF gốc và dữ liệu RAG vẫn được giữ nguyên.`)) return;
+    if (!(await confirmAction(`Gỡ “${doc.title}” khỏi lớp? PDF gốc và dữ liệu RAG vẫn được giữ nguyên.`, { title: "Gỡ học liệu", confirmLabel: "Gỡ khỏi lớp", tone: "danger" }))) return;
 
     setBusy(true);
     setError("");

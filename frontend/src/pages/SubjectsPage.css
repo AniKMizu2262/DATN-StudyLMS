@@ -759,3 +759,105 @@
 .kd-subjects__remove .material-symbols-outlined {
   font-size: 16px;
 }
+
+/* DAY31: Hộp thoại phân công giảng viên */
+dialog.kd-subjects__teacher-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(680px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e9e4f1;
+  border-radius: 18px;
+  background: #fff;
+  color: #182338;
+  box-shadow: 0 24px 80px rgba(28, 20, 45, .24);
+}
+.kd-subjects__teacher-dialog::backdrop {
+  background: rgba(25, 21, 39, .46);
+  backdrop-filter: blur(2px);
+}
+.kd-subjects__teacher-dialog .kd-subjects__editor-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-subjects__teacher-dialog .kd-subjects__close {
+  flex-shrink: 0;
+}
+.kd-subjects__teacher-dialog .kd-subjects__teacher-actions select {
+  min-width: 0;
+}
+.kd-subjects__teacher-dialog button:focus-visible,
+.kd-subjects__teacher-dialog select:focus-visible {
+  outline: 3px solid #bba6e9;
+  outline-offset: 2px;
+}
+@media (max-width: 680px) {
+  dialog.kd-subjects__teacher-dialog { padding: 18px; }
+}
+
+/* DAY31: Nhóm thao tác môn học */
+.kd-subjects__card-footer > .kd-subjects__card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.kd-subjects__card-actions > .kd-subjects__edit {
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 11px;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+/* DAY31: Hộp thoại thêm và chỉnh sửa môn học */
+dialog.kd-subjects__editor-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(680px, calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #e9e4f1;
+  border-radius: 18px;
+  background: #fff;
+  color: #182338;
+  box-shadow: 0 24px 80px rgba(28, 20, 45, .24);
+}
+.kd-subjects__editor-dialog::backdrop {
+  background: rgba(25, 21, 39, .46);
+  backdrop-filter: blur(2px);
+}
+.kd-subjects__editor-dialog .kd-subjects__editor-header > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kd-subjects__editor-dialog .kd-subjects__close {
+  flex-shrink: 0;
+}
+.kd-subjects__editor-dialog .kd-subjects__field textarea {
+  min-height: 100px;
+}
+.kd-subjects__editor-dialog button:focus-visible {
+  outline: 3px solid #bba6e9;
+  outline-offset: 2px;
+}
+@media (max-width: 680px) {
+  dialog.kd-subjects__editor-dialog { padding: 18px; }
+  .kd-subjects__editor-dialog .kd-subjects__form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

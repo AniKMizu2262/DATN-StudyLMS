@@ -10,6 +10,7 @@ import {
 
 import type { Viewer } from "@embedpdf/viewer-react";
 import { AnnotationTransfer } from "@embedpdf/react/annotation";
+import { confirmAction } from "./confirmAction";
 
 const EmbedPDFViewer = lazy(async () => {
   const module = await import("@embedpdf/viewer-react");
@@ -480,6 +481,12 @@ export default function PdfAnnotationReader({
       return;
     }
 
+    // Không export/gửi lại bundle nếu không có thay đổi chưa lưu.
+    if (savedVersionRef.current === editVersionRef.current) {
+      onClose();
+      return;
+    }
+
     closeInProgressRef.current = true;
     setClosing(true);
 
@@ -503,10 +510,32 @@ export default function PdfAnnotationReader({
       } else {
         setSyncState("error");
 
-        setSyncError(
-          "Chưa lưu xong. Trình đọc vẫn mở để bạn thử lại."
+        setSyncError((previous) =>
+          previous || "Chưa lưu xong. Trình đọc vẫn mở để bạn thử lại."
         );
       }
+    } finally {
+      closeInProgressRef.current = false;
+      setClosing(false);
+    }
+  };
+
+  // Chỉ thoát khi người dùng chấp nhận bỏ phần thay đổi chưa lưu.
+  const closeWithoutSaving = async () => {
+    if (closeInProgressRef.current) return;
+    closeInProgressRef.current = true;
+    setClosing(true);
+    try {
+      const accepted = await confirmAction(
+        "Phần ghi chú chưa lưu có thể bị mất. Bạn vẫn muốn đóng trình đọc?",
+        { title: "Đóng không lưu", confirmLabel: "Đóng không lưu", tone: "danger" }
+      );
+      if (!accepted) return;
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      onClose();
     } finally {
       closeInProgressRef.current = false;
       setClosing(false);
@@ -664,7 +693,26 @@ export default function PdfAnnotationReader({
               fontSize: 12,
             }}
           >
-            {syncError}
+            <span>{syncError}</span>
+            {ready && savedVersionRef.current !== editVersionRef.current && (
+              <button
+                type="button"
+                disabled={closing}
+                onClick={() => void closeWithoutSaving()}
+                style={{
+                  marginLeft: 12,
+                  padding: "6px 10px",
+                  border: "1px solid #e6b4bf",
+                  borderRadius: 6,
+                  background: "white",
+                  color: "#a32946",
+                  font: "inherit",
+                  cursor: "pointer",
+                }}
+              >
+                Đóng không lưu
+              </button>
+            )}
           </div>
         )}
 

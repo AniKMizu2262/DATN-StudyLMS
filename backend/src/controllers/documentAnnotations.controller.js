@@ -4,7 +4,7 @@
 const pool = require("../config/database");
 const { canReadDocument } = require("./document.controller");
 
-const MAX_ANNOTATIONS_BYTES = 2 * 1024 * 1024;
+const MAX_ANNOTATIONS_BYTES = 32 * 1024 * 1024;
 
 function idsFromRequest(req) {
   const documentId = Number(req.params.id);
@@ -110,15 +110,17 @@ async function putMyAnnotations(req, res) {
 
     const bundle = req.body;
 
-    if (
-      typeof bundle !== "string" ||
-      !bundle.length ||
-      Buffer.byteLength(bundle, "utf8") >
-        MAX_ANNOTATIONS_BYTES
-    ) {
+    if (typeof bundle !== "string" || !bundle.length) {
       return res.status(400).json({
         success: false,
-        message: "Dữ liệu ghi chú không hợp lệ hoặc quá 2 MB.",
+        message: "Dữ liệu ghi chú không hợp lệ.",
+      });
+    }
+
+    if (Buffer.byteLength(bundle, "utf8") > MAX_ANNOTATIONS_BYTES) {
+      return res.status(413).json({
+        success: false,
+        message: "Dữ liệu ghi chú vượt quá 32 MiB.",
       });
     }
 
@@ -176,6 +178,7 @@ async function putMyAnnotations(req, res) {
 }
 
 module.exports = {
+  MAX_ANNOTATIONS_BYTES,
   getMyAnnotations,
   putMyAnnotations,
 };

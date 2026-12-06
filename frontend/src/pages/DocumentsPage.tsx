@@ -10,6 +10,7 @@ import {
 import { createPortal } from "react-dom";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
 import CourseMaterialsPage from "./CourseMaterialsPage";
+import { confirmAction } from "../components/confirmAction";
 import "./TeacherDocuments.css";
 import { apiRequest } from "../services/api";
 import "./DocumentsPage.css";
@@ -61,6 +62,7 @@ interface UploadResult {
 interface ProcessResult {
   status: string;
   preview_status?: string;
+  already_ready?: boolean;
 }
 
 interface Props {
@@ -278,10 +280,31 @@ export default function DocumentsPage({
   const [reloadKey, setReloadKey] =
     useState(0);
 
-  const busy = uploading || busyId !== null || libraryBusy;
+  const [processingId, setProcessingId] = useState<number | null>(null);
+  const processInFlight = useRef(false);
+  const busy = uploading || busyId !== null || libraryBusy || processingId !== null;
 
   const refresh = () => {
     setReloadKey((old) => old + 1);
+  };
+
+  // ADMIN quản lý tài liệu dùng chung; giữ lý do từ chối đến khi xóa có xác nhận.
+  const deleteRejected = async (doc: DocumentItem) => {
+    if (!admin || busy || doc.review_status !== "REJECTED") return;
+    if (!(await confirmAction(`Xóa vĩnh viễn “${doc.title}”? File và lịch sử đóng góp không thể khôi phục.`, {
+      title: "Xóa vĩnh viễn", confirmLabel: "Xóa vĩnh viễn", tone: "danger",
+    }))) return;
+    setLibraryBusy(true);
+    setError(""); setNotice("");
+    try {
+      const result = await apiRequest<ApiResponse<{ cleanup_warning?: string | null }>>(`/documents/${doc.document_id}`, { token, method: "DELETE" });
+      if (!result.success) throw new Error(result.message || "Không thể xóa tài liệu.");
+      setNotice(result.message || "Đã xóa tài liệu.");
+      if (result.data?.cleanup_warning) setError(result.data.cleanup_warning);
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không thể xóa tài liệu.");
+    } finally { setLibraryBusy(false); }
   };
 
   const subjectNames = useMemo(
@@ -441,7 +464,7 @@ export default function DocumentsPage({
 
   // Các tài liệu cũ chưa có uploaded_role vẫn được giữ trong lịch sử.
   const reviewHistory = useMemo(() => teacher
-    ? managed.filter(doc => !doc.uploaded_role || doc.uploaded_role === "STUDENT" || doc.review_status !== "APPROVED")
+    ? managed.filter(doc => doc.review_status !== "PENDING" && (!doc.uploaded_role || doc.uploaded_role === "STUDENT" || doc.review_status !== "APPROVED"))
     : managed, [managed, teacher]);
 
   const history = useMemo(
@@ -464,6 +487,7 @@ export default function DocumentsPage({
 
         const statusOk =
           historyStatus === "ALL" ||
+          (historyStatus === "APPROVED" && doc.review_status === "APPROVED") ||
           (historyStatus === "REVIEW" &&
             doc.review_status === "PENDING") ||
           (historyStatus === "PROCESS" &&
@@ -811,61 +835,32 @@ export default function DocumentsPage({
   // [16] XỬ LÝ RAG + DOCLING
   // ====================================================
 
-  const process = async (
-    id: number,
-    fromApprove = false
-  ) => {
-    if (!validId(id) || (busy && !fromApprove)) return;
-
+  const process = async (id: number, fromApprove = false) => {
+    if (!validId(id) || processInFlight.current || (busy && !fromApprove)) return;
+    processInFlight.current = true;
+    setProcessingId(id);
     setBusyId(id);
     setError("");
     setNotice("");
-
     try {
-      const result =
-        await apiRequest<
-          ApiResponse<ProcessResult>
-        >(
-          `/documents/${id}/process`,
-          {
-            method: "POST",
-            token,
-          }
-        );
-
-      if (
-        !result.success ||
-        result.data?.status !== "READY"
-      ) {
-        throw new Error(
-          result.message ||
-            "RAG chưa hoàn tất."
-        );
+      const result = await apiRequest<ApiResponse<ProcessResult>>(
+        `/documents/${id}/process`, { method: "POST", token }
+      );
+      if (!result.success || result.data?.status !== "READY") {
+        throw new Error(result.message || "Xử lý AI chưa hoàn tất.");
       }
-
-      setProcessedIds((old) => [
-        ...new Set([...old, id]),
-      ]);
-
-      setNotice(
-        `Tài liệu #${id}: READY. ` +
-          (result.data.preview_status ===
-          "READY"
-            ? "Docling tạo cache thành công."
-            : "Kiểm tra log Docling nếu nguồn chưa hiển thị đẹp.")
-      );
-
-      refresh();
+      setProcessedIds(old => [...new Set([...old, id])]);
+      setManaged(list => list.map(doc => doc.document_id === id ? { ...doc, status: "READY" } : doc));
+      setNotice(`Tài liệu #${id} đã sẵn sàng hỏi AI.` +
+        (result.data.preview_status === "UNAVAILABLE" ? " Chưa tạo được bản xem nguồn; vẫn có thể hỏi AI." : ""));
     } catch (err) {
-      setError(
-        `Tài liệu #${id} đã duyệt nhưng RAG chưa READY: ` +
-        (err instanceof Error
-          ? err.message
-          : "Lỗi xử lý RAG.") +
-        ". Kiểm tra Thư viện và thử xử lý lại."
-      );
+      setError(`Tài liệu #${id}: ${err instanceof Error ? err.message : "Không thể xử lý AI."}`);
     } finally {
+      processInFlight.current = false;
+      setProcessingId(null);
       setBusyId(null);
+      // Kể cả khi request thất bại, đồng bộ trạng thái thật từ MySQL.
+      refresh();
     }
   };
 
@@ -939,7 +934,7 @@ export default function DocumentsPage({
       {teacher && <>
         <div className="kd-teacher-docs__summary">
           {[
-            { icon: "folder_open", label: "Tổng học liệu", value: loading || listError ? "—" : managed.length },
+            { icon: "folder_open", label: "Học liệu đã kiểm duyệt", value: loading || listError ? "—" : managed.filter(doc => ["APPROVED", "REJECTED"].includes(doc.review_status)).length },
             { icon: "pending_actions", label: "Chờ kiểm duyệt", value: loading || listError ? "—" : pending.length },
             { icon: "delete_outline", label: "Thùng rác", value: trashLoaded ? trashed.length : "—" },
           ].map(item => <div key={item.label} className="kd-teacher-docs__stat">
@@ -957,6 +952,12 @@ export default function DocumentsPage({
       </>}
 
       {/* THÔNG BÁO */}
+
+      {processingId !== null && (
+        <p className="kd-documents__notice" role="status" aria-live="polite">
+          Đang xử lý AI cho tài liệu #{processingId}. Tài liệu lớn có thể cần nhiều thời gian; hệ thống đang kiểm tra nội dung, vector và nguồn PDF.
+        </p>
+      )}
 
       {notice && (
         <p
@@ -1235,6 +1236,7 @@ export default function DocumentsPage({
         onBusyChange={setLibraryBusy}
         onRefresh={refresh}
         onProcess={(id) => void process(id)}
+        processingId={processingId}
         onOpenPdf={openPdf}
       />}
 
@@ -1658,6 +1660,9 @@ export default function DocumentsPage({
                 Tất cả
               </option>
 
+              {teacher ? (
+                <option value="APPROVED">Đã duyệt</option>
+              ) : <>
               <option value="REVIEW">
                 Chờ duyệt
               </option>
@@ -1669,6 +1674,8 @@ export default function DocumentsPage({
               <option value="READY">
                 Đã duyệt · READY
               </option>
+
+              </>}
 
               <option value="REJECTED">
                 Từ chối
@@ -1762,9 +1769,12 @@ export default function DocumentsPage({
                             : undefined,
                     }}
                   >
-                    {statusText(doc)}
+                    {teacher && doc.review_status === "APPROVED" ? "Đã duyệt" : statusText(doc)}
                   </span>
 
+                  {teacher && doc.review_status === "APPROVED" && doc.status !== "READY" && (
+                    <small>{doc.status === "FAILED" ? "Chưa thể hỏi AI · cần xử lý lại" : doc.status === "PROCESSING" ? "Đang chuẩn bị dữ liệu cho AI" : "Chưa sẵn sàng hỏi AI"}</small>
+                  )}
                   <small>
                     Tải lên: {dateText(doc.created_at)}
                     {doc.reviewed_at
@@ -1820,8 +1830,14 @@ export default function DocumentsPage({
                     Xem PDF
                   </button>
 
+                  {admin && doc.review_status === "REJECTED" && (
+                    <button type="button" className="kd-teacher-docs__delete" disabled={busy} onClick={() => void deleteRejected(doc)}>
+                      <span className="material-symbols-outlined">delete_forever</span> Xóa vĩnh viễn
+                    </button>
+                  )}
+
                   {doc.review_status === "APPROVED" &&
-                    ["PENDING", "FAILED"].includes(
+                    ["PENDING", "FAILED", "PROCESSING"].includes(
                       doc.status
                     ) && (
                       <button

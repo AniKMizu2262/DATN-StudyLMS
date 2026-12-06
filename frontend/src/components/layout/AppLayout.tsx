@@ -68,10 +68,6 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       page: "ai",
     },
     {
-      label: "Lịch sử hội thoại",
-      icon: "history",
-    },
-    {
       label: "Cài đặt",
       icon: "settings",
       page: "settings",
