@@ -3,6 +3,9 @@ import { confirmAction } from "../components/confirmAction";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import SubjectDocumentsWidget from "./SubjectDocumentsWidget";
+import LibraryCategorySelect from "../components/LibraryCategorySelect";
+import AdminLibraryCategories from "./AdminLibraryCategories"; // DAY32 LIBRARY CATEGORY
+import "./DocumentsPage.css";
 import "./SubjectsPage.css";
 import "./SubjectWideLayout.css";
 
@@ -20,6 +23,7 @@ type SubjectStatus = "ACTIVE" | "INACTIVE";
 type StatusFilter = "ALL" | SubjectStatus;
 
 interface Subject {
+  category_id?: number | null;
   subject_id: number;
   subject_code: string;
   subject_name: string;
@@ -52,6 +56,7 @@ interface SubjectsPageProps {
 }
 
 interface SubjectForm {
+  category_id: string;
   subject_code: string;
   subject_name: string;
   description: string;
@@ -59,6 +64,7 @@ interface SubjectForm {
 }
 
 const EMPTY_FORM: SubjectForm = {
+  category_id: "",
   subject_code: "",
   subject_name: "",
   description: "",
@@ -314,6 +320,7 @@ export default function SubjectsPage({
     setEditingId(subject.subject_id);
 
     setForm({
+      category_id: String(subject.category_id ?? ""),
       subject_code: subject.subject_code,
       subject_name: subject.subject_name,
       description: subject.description ?? "",
@@ -358,6 +365,7 @@ export default function SubjectsPage({
     setNotice("");
 
     const payload: SubjectForm = {
+      category_id: form.category_id,
       subject_code: form.subject_code.trim(),
       subject_name: form.subject_name.trim(),
       description: form.description.trim(),
@@ -756,6 +764,8 @@ export default function SubjectsPage({
         </div>
       </div>
 
+      {isAdmin && <AdminLibraryCategories token={token} />}
+
       {/* [05.2] THÔNG BÁO CHUNG */}
 
       {notice && (
@@ -886,6 +896,11 @@ export default function SubjectsPage({
                     Ngừng hoạt động
                   </option>
                 </select>
+              </div>
+
+              <div className="kd-subjects__field">
+                <label>Lĩnh vực thư viện</label>
+                <LibraryCategorySelect token={token} value={form.category_id} onChange={v=>updateForm("category_id",v)} disabled={isBusy}/>
               </div>
 
               {/* Mô tả */}

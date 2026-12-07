@@ -303,6 +303,9 @@ router.get("/search", verifyToken, allRoles, searchDocuments);
 // Phải nằm trước /:id.
 // ======================================================
 
+// DAY32 LIBRARY ROUTER: routes phải đứng trước /:id.
+router.use("/library", verifyToken, allRoles, require("./library.routes"));
+
 router.get("/accessible", verifyToken, allRoles, async (req, res) => {
   try {
     const role = req.user?.role;

@@ -64,6 +64,12 @@ const isVietnameseQuestion = (question) => /[À-ỹ]/u.test(question);
 const containsUnexpectedHan = (answer, question, context) => {
     if (!isVietnameseQuestion(question)) return false;
 
+    // Giáo trình ngoại ngữ có thể cần ví dụ Kanji mới, không chỉ trích nguyên văn.
+    const languageContext = /[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(question + "\n" + context)
+        || /\b(?:kanji|hiragana|katakana|japanese|chinese|hanzi|mandarin)\b/iu.test(question)
+        || /tiếng\s+(?:nhật|trung|hoa|hán)/iu.test(question);
+    if (languageContext) return false;
+
     const hanChars = answer.match(/\p{Script=Han}/gu) || [];
 
     return hanChars.some(
@@ -298,8 +304,9 @@ const askRag = async (req, res) => {
         // - Trích dẫn sai.
         // - Ngôn ngữ không hợp lệ.
         //
-        // Không tăng số lượng request LLM tối đa.
+        // Tối đa hai lượt kiểm tra; mỗi nhà cung cấp chỉ gọi một lần.
         let retryReason = null;
+        const attemptedProviders = new Set();
 
         for (
             let attempt = 1;
@@ -331,7 +338,7 @@ const askRag = async (req, res) => {
                     "Câu trả lời trước có ký tự Hán không có trong tài liệu.",
                     "Viết lại hoàn toàn bằng tiếng Việt tự nhiên.",
                     "Giữ nguyên ý đúng và các mã trích dẫn hợp lệ.",
-                    "Không chèn chữ Trung Quốc hoặc Nhật Bản."
+                    "Không chèn chữ Hán không liên quan vào câu tiếng Việt. Giữ ví dụ ngoại ngữ cần thiết khi giải bài hoặc dịch."
                 ]
                 : [
                     "Câu trả lời trước chưa đạt kiểm tra trích dẫn.",
@@ -404,7 +411,7 @@ const askRag = async (req, res) => {
             );
 
             // =================================================
-            // [09] GỌI DỊCH VỤ OPENROUTER
+            // [09] GỌI DỊCH VỤ LLM THEO THỨ TỰ ƯU TIÊN
             // =================================================
 
             let answerResult;
@@ -412,7 +419,8 @@ const askRag = async (req, res) => {
             try {
                 answerResult = await generateAnswer(
                     llmQuestion,
-                    rag.context
+                    rag.context,
+                    { attemptedProviders }
                 );
 
             } catch (error) {

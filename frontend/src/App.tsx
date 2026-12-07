@@ -467,14 +467,14 @@ export default function App() {
 
   const role = session?.user.role;
 
+  // DAY32 STAFF LIBRARY: backend đã kiểm tra quyền RAG cho cả ba vai trò.
   const canUseAi =
-    role === "STUDENT" || role === "TEACHER";
+    role === "STUDENT" || role === "TEACHER" || role === "ADMIN";
 
   const canManageDocuments =
     role === "TEACHER" || role === "ADMIN";
 
-  const canBrowseStudentLibrary =
-    role === "STUDENT";
+  const canBrowseStudentLibrary = canUseAi;
 
   const canManageUsers =
     role === "ADMIN";
@@ -538,7 +538,7 @@ export default function App() {
       <AppLayout
         user={user}
         avatarSrc={avatarSrc}
-        activePage={currentPage}
+        activePage={role === "ADMIN" && (currentPage === "documents" || currentPage === "review") ? "student-library" : currentPage}
         onNavigate={handleNavigate}
         onLogout={handleLogout}
       >
@@ -571,11 +571,14 @@ export default function App() {
           />
         ) : currentPage === "subjects" ? (
           <SubjectsPage token={token} role={user.role} />
-        ) : currentPage === "student-library" &&
+        ) : (currentPage === "student-library" || (role === "ADMIN" && (currentPage === "documents" || currentPage === "review"))) &&
           canBrowseStudentLibrary ? (
           <StudentLibraryPage
+            key={`${user.user_id}:${currentPage}`}
             token={token}
             role={user.role}
+            initialTab={currentPage === "documents" ? "common" : currentPage === "review" ? "review" : undefined}
+            onManageDocuments={() => handleNavigate("documents")}
             onOpenAssistant={(documentId) => {
               setAiInitialDocumentId(documentId);
               setActivePage("ai");

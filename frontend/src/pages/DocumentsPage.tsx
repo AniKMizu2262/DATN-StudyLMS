@@ -1,3 +1,4 @@
+import LibraryCategorySelect from "../components/LibraryCategorySelect"; // DAY32 LIBRARY CATEGORY
 
 import {
   useEffect,
@@ -69,6 +70,8 @@ interface Props {
   token: string;
   role: string;
   mode: "documents" | "review";
+  embedded?: boolean; // DAY32 STAFF LIBRARY
+  onEmbeddedBusyChange?: (busy: boolean) => void;
 }
 
 const MAX_PDF_SIZE = 200 * 1024 * 1024;
@@ -161,11 +164,14 @@ export default function DocumentsPage({
   token,
   role,
   mode,
+  embedded = false,
+  onEmbeddedBusyChange,
 }: Props) {
   const teacher = role === "TEACHER";
   const admin = role === "ADMIN";
   const canManage = teacher || admin;
   const review = mode === "review";
+  const adminLibrary = admin && embedded && !review;
   const [tab, setTab] = useState<"library" | "review" | "trash">(review ? "review" : "library");
   const [showUpload, setShowUpload] = useState(false);
   const [trashed, setTrashed] = useState<DocumentItem[]>([]);
@@ -283,6 +289,7 @@ export default function DocumentsPage({
   const [processingId, setProcessingId] = useState<number | null>(null);
   const processInFlight = useRef(false);
   const busy = uploading || busyId !== null || libraryBusy || processingId !== null;
+  useEffect(() => { onEmbeddedBusyChange?.(busy); }, [busy, onEmbeddedBusyChange]);
 
   const refresh = () => {
     setReloadKey((old) => old + 1);
@@ -439,7 +446,7 @@ export default function DocumentsPage({
   // ====================================================
   // Tải thùng rác riêng để lỗi ở đây không chặn kiểm duyệt.
   useEffect(() => {
-    if (!teacher) return;
+    if (!teacher && !adminLibrary) return;
     const controller = new AbortController();
     setTrashLoaded(false);
     setTrashError("");
@@ -454,7 +461,7 @@ export default function DocumentsPage({
         if (!controller.signal.aborted) setTrashError(err instanceof Error ? err.message : "Không tải được thùng rác.");
       });
     return () => controller.abort();
-  }, [teacher, token, reloadKey]);
+  }, [teacher, adminLibrary, token, reloadKey]);
 
   // [11] ĐÃ BỎ DROPDOWN RAG CŨ
   // ====================================================
@@ -465,7 +472,7 @@ export default function DocumentsPage({
   // Các tài liệu cũ chưa có uploaded_role vẫn được giữ trong lịch sử.
   const reviewHistory = useMemo(() => teacher
     ? managed.filter(doc => doc.review_status !== "PENDING" && (!doc.uploaded_role || doc.uploaded_role === "STUDENT" || doc.review_status !== "APPROVED"))
-    : managed, [managed, teacher]);
+    : admin && embedded && review ? managed.filter(doc => doc.review_status !== "PENDING" && (!doc.uploaded_role || doc.uploaded_role === "STUDENT" || doc.review_status === "REJECTED")) : managed, [managed, teacher, admin, embedded, review]);
 
   const history = useMemo(
     () =>
@@ -570,6 +577,9 @@ export default function DocumentsPage({
 
     if (teacher) {
       body.append("subject_id", subjectId);
+    } else if (admin) {
+      const category = new FormData(event.currentTarget).get("category_id");
+      if (typeof category === "string" && category) body.append("category_id", category);
     }
 
     setUploading(true);
@@ -903,7 +913,7 @@ export default function DocumentsPage({
           </div>
 
           <h2>
-            {teacher ? "Quản lý tài liệu" : review ? "Kiểm duyệt học liệu" : "Tài liệu dùng chung"}
+            {teacher ? "Quản lý tài liệu" : review ? "Kiểm duyệt học liệu" : adminLibrary ? "Tài liệu quản lý" : "Tài liệu dùng chung"}
           </h2>
 
           <p>
@@ -914,7 +924,7 @@ export default function DocumentsPage({
         </div>
 
         <div className="kd-teacher-docs__header-actions">
-        {teacher && <button type="button" className="kd-documents__primary" disabled={busy} onClick={() => { setTab("library"); setShowUpload(true); }}>
+        {(teacher || adminLibrary) && <button type="button" className="kd-documents__primary" disabled={busy} onClick={() => { setTab("library"); setShowUpload(true); }}>
           <span className="material-symbols-outlined">upload_file</span> Tải tài liệu lên
         </button>}
         <button
@@ -931,7 +941,7 @@ export default function DocumentsPage({
         </div>
       </div>
 
-      {teacher && <>
+      {(teacher || adminLibrary) && <>
         <div className="kd-teacher-docs__summary">
           {[
             { icon: "folder_open", label: "Học liệu đã kiểm duyệt", value: loading || listError ? "—" : managed.filter(doc => ["APPROVED", "REJECTED"].includes(doc.review_status)).length },
@@ -947,7 +957,7 @@ export default function DocumentsPage({
             { id: "library", label: "Kho học liệu" },
             { id: "review", label: `Kiểm duyệt${loading || listError ? "" : ` (${pending.length})`}` },
             { id: "trash", label: `Thùng rác${trashLoaded ? ` (${trashed.length})` : ""}` },
-          ] as const).map(item => <button key={item.id} type="button" aria-pressed={tab === item.id} disabled={busy} onClick={() => setTab(item.id)}>{item.label}</button>)}
+          ] as const).filter(item => teacher || item.id !== "review").map(item => <button key={item.id} type="button" aria-pressed={tab === item.id} disabled={busy} onClick={() => setTab(item.id)}>{item.label}</button>)}
         </nav>
       </>}
 
@@ -999,9 +1009,9 @@ export default function DocumentsPage({
       {/* [20] UPLOAD PDF */}
       {/* ============================================== */}
 
-      {((!teacher && !review) || (teacher && tab === "library" && showUpload)) && (
+      {((!teacher && !review && !adminLibrary) || ((teacher || adminLibrary) && tab === "library" && showUpload)) && (
         <div className="kd-documents__panel">
-          {teacher && <div className="kd-teacher-docs__form-close"><button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => setShowUpload(false)}>Ẩn biểu mẫu</button></div>}
+          {(teacher || adminLibrary) && <div className="kd-teacher-docs__form-close"><button type="button" className="kd-documents__secondary" disabled={busy} onClick={() => setShowUpload(false)}>Ẩn biểu mẫu</button></div>}
           <h3>
             <span className="material-symbols-outlined">
               upload_file
@@ -1064,6 +1074,7 @@ export default function DocumentsPage({
               </label>
             )}
 
+            {admin && <label className="kd-documents__field"><span>Lĩnh vực thư viện</span><LibraryCategorySelect token={token} disabled={busy}/></label>}
             <label className="kd-documents__field">
               <span>Quyền xem *</span>
 
@@ -1223,10 +1234,11 @@ export default function DocumentsPage({
       {/* [21] DANH SÁCH CHỜ DUYỆT */}
       {/* ============================================== */}
 
-      {teacher && tab !== "review" && <CourseMaterialsPage
+      {(teacher || adminLibrary) && tab !== "review" && <CourseMaterialsPage
         key={tab}
         token={token}
         view={tab === "trash" ? "trash" : "active"}
+        admin={adminLibrary}
         subjects={subjects}
         documents={managed}
         trashed={trashed}
@@ -1240,7 +1252,7 @@ export default function DocumentsPage({
         onOpenPdf={openPdf}
       />}
 
-      {(!teacher || tab === "review") && <>
+      {(!teacher && !adminLibrary || tab === "review") && <>
       <div className="kd-documents__panel">
         <div className="kd-documents__panel-heading">
           <div>

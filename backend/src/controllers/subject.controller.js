@@ -1,5 +1,6 @@
 
 const pool = require("../config/database");
+const { categoryId: resolveLibraryCategory } = require("../services/libraryCategory.service"); // DAY32 LIBRARY CATEGORY
 
 // ======================================================
 // KDOCUMENT - SUBJECT CONTROLLER
@@ -35,7 +36,8 @@ const getAllSubjects = async (req, res) => {
                 description,
                 status,
                 created_at,
-                updated_at
+                updated_at,
+                category_id
             FROM subjects
             ORDER BY subject_id ASC
         `);
@@ -228,6 +230,8 @@ const createSubject = async (req, res) => {
             });
         }
 
+        const libraryCategory = await resolveLibraryCategory(req.body?.category_id);
+
         // [04.5] Thêm môn học vào MySQL.
         const [result] = await pool.query(
             `INSERT INTO subjects (
@@ -236,14 +240,15 @@ const createSubject = async (req, res) => {
                 description,
                 status,
                 created_at,
-                updated_at
+                updated_at, category_id
             )
-            VALUES (?, ?, ?, ?, NOW(), NOW())`,
+            VALUES (?, ?, ?, ?, NOW(), NOW(), ?)`,
             [
                 code,
                 name,
                 description.trim(),
-                status
+                status,
+                libraryCategory
             ]
         );
 
@@ -256,6 +261,7 @@ const createSubject = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({success:false,message:error.message});
         // [04.6] Xử lý mã môn bị trùng.
         if (error.code === "ER_DUP_ENTRY") {
             return res.status(409).json({
@@ -350,6 +356,11 @@ const updateSubject = async (req, res) => {
             values.push(value);
         }
 
+        if (Object.hasOwn(body, "category_id")) {
+            updates.push("category_id = ?");
+            values.push(await resolveLibraryCategory(body.category_id));
+        }
+
         // [05.5] Không có trường nào để cập nhật.
         if (updates.length === 0) {
             return res.status(400).json({
@@ -389,6 +400,7 @@ const updateSubject = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.statusCode) return res.status(error.statusCode).json({success:false,message:error.message});
         if (error.code === "ER_DUP_ENTRY") {
             return res.status(409).json({
                 success: false,

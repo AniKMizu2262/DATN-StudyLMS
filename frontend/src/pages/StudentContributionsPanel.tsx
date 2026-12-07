@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./StudentContributionsPanel.css";
+import LibraryCategorySelect from "../components/LibraryCategorySelect"; // DAY32 LIBRARY CATEGORY
 
 type Subject = { subject_id: number; subject_code: string; subject_name: string; status: string };
 type Contribution = { document_id: number; title: string; subject_name: string | null; review_status: string; status: string; rejection_reason: string | null; contribution_note: string | null; created_at: string };
@@ -43,12 +44,13 @@ export default function StudentContributionsPanel({ token, onReady }: { token: s
     event.preventDefault();
     if (busy || loading) return;
     setError(""); setNotice("");
-    if (!title.trim() || !file || !/\.pdf$/i.test(file.name) || file.size <= 0 || file.size > MAX_SIZE) {
-      setError("Nhập tiêu đề và chọn PDF hợp lệ tối đa 200 MB."); return;
-    }
+    if (!title.trim()) { setError("Vui lòng nhập tên tài liệu."); return; }
+    if (!file || !/\.pdf$/i.test(file.name)) { setError("Thư viện chỉ nhận PDF. Hãy chuyển tài liệu Office sang PDF trước khi gửi."); return; }
+    if (file.size <= 0 || file.size > MAX_SIZE) { setError("PDF phải có dung lượng từ 1 byte đến 200 MB."); return; }
     const body = new FormData();
     body.append("title", title.trim()); body.append("file", file);
     if (subject) body.append("subject_id", subject);
+    else { const category = new FormData(event.currentTarget).get("category_id"); if (typeof category === "string" && category) body.append("category_id", category); }
     body.append("document_type", kind); body.append("source_type", "SUPPLEMENTARY");
     body.append("visibility", "PUBLIC"); body.append("contribution_note", note.trim());
     setBusy(true);
@@ -68,6 +70,7 @@ export default function StudentContributionsPanel({ token, onReady }: { token: s
     {showForm && <form className="kd-contributions__form" onSubmit={send}>
       <label>Tên tài liệu *<input required maxLength={255} value={title} onChange={e => setTitle(e.target.value)} disabled={busy}/></label>
       <label>Môn học<select value={subject} onChange={e => setSubject(e.target.value)} disabled={busy}><option value="">Tài liệu dùng chung (ADMIN duyệt)</option>{subjects.map(s => <option key={s.subject_id} value={s.subject_id}>{s.subject_code} — {s.subject_name}</option>)}</select></label>
+      {!subject && <label>Lĩnh vực<LibraryCategorySelect token={token} disabled={busy}/></label>}
       <label>Loại tài liệu<select value={kind} onChange={e => setKind(e.target.value)} disabled={busy}><option value="REFERENCE">Tài liệu tham khảo</option><option value="LECTURE">Bài giảng</option><option value="QUESTION_BANK">Ngân hàng câu hỏi</option><option value="EXAM">Đề thi</option><option value="OTHER">Khác</option></select></label>
       <label>Giới thiệu và nguồn tài liệu<textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} rows={3} disabled={busy} placeholder="Nội dung, tác giả, nguồn và quyền chia sẻ..."/></label>
       <label>File PDF (tối đa 200 MB) *<input ref={input} type="file" accept=".pdf,application/pdf" required onChange={e => setFile(e.target.files?.[0] || null)} disabled={busy}/></label>

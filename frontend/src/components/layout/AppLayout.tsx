@@ -90,6 +90,8 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       icon: "folder_open",
       page: "documents",
     },
+    // DAY32 STAFF LIBRARY
+    { label: "Thư viện tài liệu", icon: "local_library", page: "student-library" },
     {
       label: "Trợ lý AI",
       icon: "auto_awesome",
@@ -129,10 +131,11 @@ const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
       page: "admin-classrooms",
     },
     {
-      label: "Tài liệu dùng chung",
-      icon: "folder_shared",
-      page: "documents",
+      label: "Thư viện tài liệu",
+      icon: "local_library",
+      page: "student-library",
     },
+    { label: "Trợ lý AI", icon: "auto_awesome", page: "ai" },
     {
       label: "Thống kê",
       icon: "bar_chart",

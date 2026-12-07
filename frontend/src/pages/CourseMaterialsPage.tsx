@@ -20,6 +20,7 @@ type Filter = "ALL" | "APPROVED" | "REJECTED";
 type Props = {
   token: string;
   view: "active" | "trash";
+  admin?: boolean; // DAY32 STAFF LIBRARY
   subjects: Subject[];
   documents: Material[];
   trashed: Material[];
@@ -48,7 +49,7 @@ function processingHint(doc: Material) {
 
 // Kho học liệu và thùng rác dùng chung dữ liệu của trang Quản lý tài liệu.
 export default function CourseMaterialsPage({
-  token, view, subjects, documents, trashed, loading, loadError, busy,
+  token, view, subjects, documents, trashed, loading, loadError, busy, admin = false,
   onBusyChange, onRefresh, onProcess, onOpenPdf, processingId,
 }: Props) {
   const [subjectId, setSubjectId] = useState("");
@@ -104,7 +105,7 @@ export default function CourseMaterialsPage({
   return <div className="kd-documents__panel kd-teacher-docs__library">
     <div className="kd-documents__panel-heading">
       <div><h3><span className="material-symbols-outlined">{trash ? "delete_outline" : "folder_open"}</span>{trash ? "Thùng rác" : "Kho học liệu"}</h3>
-      <p className="kd-documents__hint">{trash ? "Khôi phục học liệu đã duyệt. Tài liệu từng bị từ chối chỉ có thể xóa vĩnh viễn." : "Tìm kiếm và quản lý tài liệu đã kiểm duyệt theo môn phụ trách."}</p></div>
+      <p className="kd-documents__hint">{trash ? "Khôi phục học liệu đã duyệt. Tài liệu từng bị từ chối chỉ có thể xóa vĩnh viễn." : admin ? "Quản lý tài liệu dùng chung và tài liệu do ADMIN đăng trong lớp." : "Tìm kiếm và quản lý tài liệu đã kiểm duyệt theo môn phụ trách."}</p></div>
       <span className="kd-documents__count">{loading || loadError ? "—" : `${visible.length}/${source.length}`} tài liệu</span>
     </div>
     {notice && <p className="kd-documents__notice" role="status">{notice}</p>}
@@ -114,10 +115,10 @@ export default function CourseMaterialsPage({
         <span>Tìm tài liệu</span>
         <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Nhập tên tài liệu..." />
       </label>
-      <label className="kd-documents__field"><span>Môn học</span><select value={subjectId} onChange={e => setSubjectId(e.target.value)} disabled={busy}>
+      {!admin && <label className="kd-documents__field"><span>Môn học</span><select value={subjectId} onChange={e => setSubjectId(e.target.value)} disabled={busy}>
         <option value="">Tất cả môn phụ trách</option>
         {subjects.map(s => <option key={s.subject_id} value={s.subject_id}>{s.subject_code} · {s.subject_name}</option>)}
-      </select></label>
+      </select></label>}
       {!trash && <label className="kd-documents__field"><span>Trạng thái</span><select value={filter} onChange={e => setFilter(e.target.value as Filter)} disabled={busy}>
         <option value="ALL">Tất cả trạng thái</option>
         <option value="APPROVED">Đã duyệt</option>

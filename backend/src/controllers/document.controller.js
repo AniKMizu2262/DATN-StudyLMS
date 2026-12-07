@@ -496,6 +496,13 @@ const uploadDocument = async (req, res) => {
             (typeof contribution_note !== "string" || contribution_note.trim().length > 2000)) {
             return deny(400, "Ghi chú nguồn tài liệu tối đa 2000 ký tự");
         }
+        // DAY32 LIBRARY CATEGORY: tài liệu theo môn kế thừa lĩnh vực của môn.
+        let libraryCategory = null;
+        if (req.body?.category_id !== undefined && req.body.category_id !== "" && req.body.category_id !== null) {
+            if (subjectId !== null) return deny(400, "Tài liệu theo môn kế thừa lĩnh vực của môn học");
+            try { libraryCategory = await require("../services/libraryCategory.service").categoryId(req.body.category_id); }
+            catch (error) { if (error.statusCode) return deny(error.statusCode, error.message); throw error; }
+        }
         const reviewStatus = student ? "PENDING" : "APPROVED";
         const reviewerId = student ? null : req.user.userId;
 
@@ -541,8 +548,8 @@ const uploadDocument = async (req, res) => {
             `INSERT INTO documents (
                 subject_id, uploaded_by, title, file_key, file_type,
                 file_size, visibility, document_type, source_type,
-                uploaded_role, contribution_note, review_status, reviewed_by, reviewed_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP))`,
+                uploaded_role, contribution_note, review_status, reviewed_by, reviewed_at, category_id
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, IF(? IS NULL, NULL, CURRENT_TIMESTAMP), ?)`,
             [
                 subjectId,
                 req.user.userId,
@@ -557,7 +564,8 @@ const uploadDocument = async (req, res) => {
                 student ? (contribution_note?.trim() || null) : null,
                 reviewStatus,
                 reviewerId,
-                reviewerId
+                reviewerId,
+                libraryCategory
             ]
         );
 

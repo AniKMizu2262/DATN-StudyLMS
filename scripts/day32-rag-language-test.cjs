@@ -1,0 +1,12 @@
+"use strict";
+const fs=require("node:fs");const vm=require("node:vm");const path=require("node:path");const assert=require("node:assert/strict");
+const s=fs.readFileSync(path.join(__dirname,"../backend/src/controllers/rag.controller.js"),"utf8");
+const a=s.indexOf("const isVietnameseQuestion =");const b=s.indexOf("// =============================================================",a);assert(a>=0&&b>a);
+const f=vm.runInNewContext(s.slice(a,b)+"\ncontainsUnexpectedHan;");
+assert.equal(f("Nội dung 涵蓋 Python", "Giải thích", "Python"),true);
+assert.equal(f("Ví dụ 勉強する", "Giải thích tiếng Nhật", "[NGUỒN 1]"),false);
+assert.equal(f("Ví dụ 勉強する", "Giải thích", "[NGUỒN 1] こんにちは"),false);
+assert.equal(f("Dịch 學習", "Dịch tiếng Trung", "Context"),false);
+assert.equal(f("Nguồn: 漢", "Giải thích", "漢"),false);
+assert.equal(f("Lời giải bình thường", "Giải thích", "Python"),false);
+console.log("ALL 6 LANGUAGE GUARD CASES PASSED");
