@@ -202,7 +202,7 @@ export default function DocumentsPage({
     useState("");
 
   const [visibility, setVisibility] =
-    useState<Visibility>("PUBLIC");
+    useState<Visibility>(role === "TEACHER" ? "COURSE" : "PUBLIC");
 
   const [file, setFile] =
     useState<File | null>(null);
@@ -222,6 +222,9 @@ export default function DocumentsPage({
 
   const [approvedIds, setApprovedIds] =
     useState<number[]>([]);
+
+  const [approvalVisibilities, setApprovalVisibilities] =
+    useState<Record<number, Visibility>>({});
 
   const [processedIds, setProcessedIds] =
     useState<number[]>([]);
@@ -570,9 +573,11 @@ export default function DocumentsPage({
     // Frontend COURSE -> Backend PRIVATE.
     body.append(
       "visibility",
-      visibility === "COURSE"
+      role === "STUDENT"
         ? "PRIVATE"
-        : "PUBLIC"
+        : visibility === "COURSE"
+          ? "PRIVATE"
+          : "PUBLIC"
     );
 
     if (teacher) {
@@ -640,7 +645,10 @@ export default function DocumentsPage({
   // Nếu RAG lỗi, trạng thái APPROVED vẫn giữ nguyên.
   // ====================================================
 
-  const approve = async (id: number) => {
+  const approve = async (
+    id: number,
+    selectedVisibility: Visibility = "COURSE"
+  ) => {
     if (!validId(id) || busy) return;
 
     const wasReady = pending.find(doc => doc.document_id === id)?.status === "READY";
@@ -651,7 +659,13 @@ export default function DocumentsPage({
     try {
       const result = await apiRequest<ApiResponse>(
         `/documents/${id}/approve`,
-        { method: "PATCH", token }
+        {
+          method: "PATCH",
+          token,
+          body: JSON.stringify({
+            visibility: selectedVisibility === "COURSE" ? "PRIVATE" : "PUBLIC",
+          }),
+        }
       );
 
       if (!result.success) {
@@ -677,6 +691,7 @@ export default function DocumentsPage({
             ? {
                 ...doc,
                 review_status: "APPROVED",
+                visibility: selectedVisibility === "COURSE" ? "PRIVATE" : "PUBLIC",
               }
             : doc
         )
@@ -1075,27 +1090,29 @@ export default function DocumentsPage({
             )}
 
             {admin && <label className="kd-documents__field"><span>Lĩnh vực thư viện</span><LibraryCategorySelect token={token} disabled={busy}/></label>}
-            <label className="kd-documents__field">
-              <span>Quyền xem *</span>
-
-              <select
-                value={visibility}
-                onChange={(event) =>
-                  setVisibility(
-                    event.target.value as Visibility
-                  )
-                }
-                disabled={busy}
-              >
-                <option value="PUBLIC">
-                  Công khai toàn hệ thống
-                </option>
-
-                <option value="COURSE">
-                  Theo phạm vi môn học
-                </option>
-              </select>
-            </label>
+            {teacher && (
+              <label className="kd-documents__field">
+                <span>Phạm vi chia sẻ *</span>
+                <select
+                  value={visibility}
+                  onChange={(event) =>
+                    setVisibility(event.target.value as Visibility)
+                  }
+                  disabled={busy}
+                >
+                  <option value="COURSE">Chỉ truy cập khi được chia sẻ vào lớp</option>
+                  <option value="PUBLIC">Công khai toàn hệ thống</option>
+                </select>
+                <small className="kd-documents__hint">
+                  Tài liệu chỉ xuất hiện với sinh viên khi được chia sẻ vào lớp; chọn công khai nếu muốn đưa vào thư viện chung.
+                </small>
+              </label>
+            )}
+            {role === "STUDENT" && (
+              <p className="kd-documents__hint">
+                Giảng viên phụ trách sẽ quyết định tài liệu được công khai toàn hệ thống hay chỉ chia sẻ trong lớp sau khi kiểm duyệt.
+              </p>
+            )}
 
             {/* FILE PICKER */}
 
@@ -1298,6 +1315,15 @@ export default function DocumentsPage({
 
               const isRejecting =
                 rejectingId === id;
+              const approvalVisibility =
+                approvalVisibilities[id] ??
+                (doc.subject_id == null
+                  ? "PUBLIC"
+                  : doc.uploaded_role === "STUDENT"
+                    ? "COURSE"
+                    : doc.visibility === "PUBLIC"
+                      ? "PUBLIC"
+                      : "COURSE");
 
               return (
                 <article
@@ -1558,6 +1584,23 @@ export default function DocumentsPage({
                   <div className="kd-documents__item-actions">
                     {!approved && (
                       <>
+                        <label className="kd-documents__field" style={{ minWidth: 220 }}>
+                          <span>Phạm vi sau khi duyệt</span>
+                          <select
+                            value={approvalVisibility}
+                            disabled={busy || isRejecting}
+                            onChange={(event) => setApprovalVisibilities(old => ({
+                              ...old,
+                              [id]: event.target.value as Visibility,
+                            }))}
+                          >
+                            <option value="PUBLIC">Công khai toàn hệ thống</option>
+                            <option value="COURSE" disabled={doc.subject_id == null}>
+                              Chỉ chia sẻ trong lớp
+                            </option>
+                          </select>
+                        </label>
+
                         <button
                           type="button"
                           className="kd-documents__secondary"
@@ -1576,7 +1619,7 @@ export default function DocumentsPage({
                             busy || isRejecting
                           }
                           onClick={() =>
-                            void approve(id)
+                            void approve(id, approvalVisibility)
                           }
                         >
                           Duyệt
@@ -1765,8 +1808,8 @@ export default function DocumentsPage({
                         : `Môn #${doc.subject_id}`)}
                     {" · "}
                     {doc.visibility === "PUBLIC"
-                      ? "Công khai"
-                      : "Theo môn"}
+                      ? "Công khai toàn hệ thống"
+                      : "Chỉ chia sẻ trong lớp"}
                   </small>
 
                   <span

@@ -404,6 +404,9 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
     -- NULL nếu phiên không gắn với môn học cụ thể.
     subject_id INT UNSIGNED NULL,
 
+    -- Lớp học chứa context RAG; NULL là thư viện công khai / AI toàn cục.
+    class_id INT UNSIGNED NULL,
+
     -- Tiêu đề hiển thị của phiên.
     -- Có thể được backend cập nhật sau khi bắt đầu hội thoại.
     title VARCHAR(255) NOT NULL DEFAULT 'Hoi dap moi',
@@ -436,7 +439,8 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
 
     -- Hỗ trợ lấy các phiên của người dùng và sắp xếp
     -- theo thời điểm cập nhật gần nhất.
-    INDEX idx_chat_sessions_user_updated (user_id, updated_at)
+    INDEX idx_chat_sessions_user_updated (user_id, updated_at),
+    INDEX idx_chat_sessions_class (class_id)
 ) ENGINE = InnoDB;
 
 

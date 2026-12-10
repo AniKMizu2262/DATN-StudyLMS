@@ -14,6 +14,7 @@ type SourceType = "OFFICIAL" | "SUPPLEMENTARY";
 
 interface DocumentDetail {
   document_id: number;
+  subject_id: number | null;
   title: string;
   visibility: Visibility;
   document_type: DocumentType;
@@ -308,8 +309,8 @@ export default function DocumentMetadataEditor({
                 <option value="PUBLIC">
                   Công khai toàn hệ thống
                 </option>
-                <option value="PRIVATE">
-                  Giới hạn theo môn học
+                <option value="PRIVATE" disabled={draft.subject_id == null}>
+                  Chỉ truy cập khi được chia sẻ vào lớp
                 </option>
               </select>
             </label>

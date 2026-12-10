@@ -121,11 +121,26 @@ const getRagSource = async (req, res) => {
         });
     }
 
+    const rawClassId = req.query?.class_id;
+    const scope = req.query?.scope;
+    let accessClassId;
+    if (rawClassId !== undefined) {
+        accessClassId = Number(rawClassId);
+        if (!Number.isSafeInteger(accessClassId) || accessClassId <= 0 || accessClassId > 4294967295) {
+            return res.status(400).json({ success: false, message: "Mã lớp không hợp lệ" });
+        }
+    } else if (scope === "public") {
+        accessClassId = null;
+    } else if (scope !== undefined) {
+        return res.status(400).json({ success: false, message: "Phạm vi nguồn không hợp lệ" });
+    }
+
     try {
-        // [02] Kiểm tra quyền xem tài liệu
+        // [02] Kiểm tra quyền xem tài liệu theo đúng context của lượt hỏi
         const document = await checkDocumentRagAccess(
             documentId,
-            req.user
+            req.user,
+            accessClassId
         );
 
         if (!document) {

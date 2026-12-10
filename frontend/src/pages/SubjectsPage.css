@@ -861,3 +861,109 @@ dialog.kd-subjects__editor-dialog {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+/* ======================================================
+   KDOCUMENT - STUDENT SUBJECT DISCOVERY (DAY35)
+   Chỉ áp dụng cho STUDENT; ADMIN và TEACHER giữ nguyên.
+   ====================================================== */
+
+.kd-subjects--student .kd-subjects__header {
+  margin-bottom: 18px;
+}
+
+.kd-subjects--student .kd-subjects__description {
+  max-width: 760px;
+  line-height: 1.65;
+}
+
+.kd-subjects--student .kd-subjects__toolbar {
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.kd-subjects--student .kd-subjects__search {
+  min-height: 44px;
+}
+
+.kd-subjects--student .kd-subjects__filter {
+  min-width: 170px;
+  min-height: 44px;
+}
+
+.kd-subjects__student-result-count {
+  margin: 0 0 14px;
+  color: #7b879d;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* Override layout chung của trang môn học, chỉ dành cho sinh viên. */
+.kd-subjects.kd-subjects--student .kd-subjects__grid[data-kd-subject-list="true"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+
+.kd-subjects.kd-subjects--student .kd-subjects__card[data-kd-subject-card="true"] {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 18px;
+  border-radius: 14px;
+}
+
+.kd-subjects--student .kd-subjects__card-top {
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.kd-subjects--student .kd-subjects__icon {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+}
+
+.kd-subjects--student .kd-subjects__code {
+  display: inline-block;
+  margin-bottom: 2px;
+}
+
+.kd-subjects--student .kd-subjects__card h3 {
+  margin: 6px 0 8px;
+  font-size: 17px;
+}
+
+.kd-subjects--student .kd-subjects__summary {
+  margin-bottom: 14px;
+  line-height: 1.6;
+}
+
+.kd-subjects--student .kd-subjects__student-document-panel {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid #edf0f7;
+}
+
+.kd-subjects--student .kd-subjects__student-document-panel button {
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .kd-subjects.kd-subjects--student .kd-subjects__grid[data-kd-subject-list="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 680px) {
+  .kd-subjects--student .kd-subjects__header-actions {
+    width: auto;
+  }
+
+  .kd-subjects--student .kd-subjects__filter {
+    width: 100%;
+  }
+
+  .kd-subjects--student .kd-subjects__card[data-kd-subject-card="true"] {
+    padding: 16px;
+  }
+}

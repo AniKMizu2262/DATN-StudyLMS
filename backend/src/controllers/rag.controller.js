@@ -85,12 +85,25 @@ const containsUnexpectedHan = (answer, question, context) => {
 // =============================================================
 
 const askRag = async (req, res) => {
-    const { document_id, question, session_id, source_chunk_id } = req.body || {};
+    const { document_id, question, session_id, source_chunk_id, class_id, scope } = req.body || {};
     const sourceChunkId = source_chunk_id == null ? null : parsePositiveId(source_chunk_id);
     if (source_chunk_id != null && sourceChunkId === null) {
         return res.status(400).json({ success: false, message: "Mã nguồn không hợp lệ" });
     }
     const documentId = parsePositiveId(document_id);
+    if (class_id !== undefined && scope !== undefined) {
+        return res.status(400).json({ success: false, message: "Chỉ chọn một phạm vi AI" });
+    }
+    const classId = class_id === undefined || class_id === null || class_id === ""
+        ? null
+        : parsePositiveId(class_id);
+    if (class_id !== undefined && class_id !== null && class_id !== "" &&
+        (classId === null || classId > 4294967295)) {
+        return res.status(400).json({ success: false, message: "Mã lớp không hợp lệ" });
+    }
+    if (scope !== undefined && scope !== "public") {
+        return res.status(400).json({ success: false, message: "Phạm vi AI không hợp lệ" });
+    }
 
     if (
         documentId === null ||
@@ -128,6 +141,11 @@ const askRag = async (req, res) => {
     }
 
     const cleanQuestion = question.trim();
+    // ADMIN giữ nguyên AI toàn hệ thống. STUDENT/TEACHER luôn gửi rõ
+    // classId (hoặc null cho thư viện công khai) để backend khóa đúng scope.
+    const accessClassId = String(req.user?.role || "").toUpperCase() === "ADMIN"
+        ? undefined
+        : classId;
 
     try {
         // =====================================================
@@ -136,7 +154,7 @@ const askRag = async (req, res) => {
 
         // Không cho người dùng truy cập phiên của tài khoản khác.
         if (sessionId !== null) {
-            const owned = await isOwnedSession(sessionId, userId);
+            const owned = await isOwnedSession(sessionId, userId, accessClassId ?? null);
 
             if (!owned) {
                 return res.status(404).json({
@@ -153,7 +171,8 @@ const askRag = async (req, res) => {
         // Không đọc chunks trước khi kiểm tra phân quyền.
         const document = await checkDocumentRagAccess(
             documentId,
-            req.user
+            req.user,
+            accessClassId
         );
 
         if (!document) {
@@ -166,7 +185,7 @@ const askRag = async (req, res) => {
         // Việc gọi AI có thể lâu.
         // Quyền truy cập có thể thay đổi trong thời gian đó.
         const hasCurrentAccess = async () => Boolean(
-            await checkDocumentRagAccess(documentId, req.user)
+            await checkDocumentRagAccess(documentId, req.user, accessClassId)
         );
 
         // =====================================================
@@ -191,7 +210,8 @@ const askRag = async (req, res) => {
             if (sessionId !== null) {
                 const owned = await isOwnedSession(
                     sessionId,
-                    userId
+                    userId,
+                    accessClassId ?? null
                 );
 
                 if (!owned) {
@@ -203,25 +223,37 @@ const askRag = async (req, res) => {
             }
 
             // Chỉ lưu câu trả lời sau khi đã qua kiểm tra.
+            const scopedCitations = Array.isArray(citations)
+                ? citations.map((citation) => req.user?.role === "ADMIN"
+                    ? citation
+                    : {
+                        ...citation,
+                        class_id: accessClassId,
+                        access_scope: accessClassId === null ? "PUBLIC" : "CLASS"
+                    })
+                : citations;
+
             const savedSessionId = await saveRagTurn({
                 userId,
                 sessionId,
                 documentId,
+                classId: accessClassId ?? null,
                 question: cleanQuestion,
                 answer,
                 model,
-                citations
+                citations: scopedCitations
             });
 
-            // Giữ nguyên JSON response để không ảnh hưởng FE.
+            // Giữ nguyên JSON response và bổ sung context cho phiên.
             return res.status(200).json({
                 success: true,
                 data: {
                     session_id: savedSessionId,
                     document_id: documentId,
+                    class_id: accessClassId ?? null,
                     answer,
                     model,
-                    citations
+                    citations: scopedCitations
                 }
             });
         };
@@ -537,7 +569,7 @@ const askRag = async (req, res) => {
         // [13] XỬ LÝ LỖI TỔNG QUÁT
         // =====================================================
 
-        if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
+        if ([400, 404, 409].includes(error.statusCode)) return res.status(error.statusCode).json({ success: false, message: error.message });
         console.error(
             "[RAG] Lỗi xử lý hoặc lưu lịch sử:",
             error.message

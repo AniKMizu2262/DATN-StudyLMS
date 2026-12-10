@@ -31,6 +31,8 @@ interface Citation {
   document_id: number;
   chunk_id: number;
   page_number: number | null;
+  class_id?: number | null;
+  access_scope?: "PUBLIC" | "CLASS";
 }
 
 interface SourceData {
@@ -519,9 +521,14 @@ export default function SourcePreview({
     setError("");
 
     try {
+      const scopeQuery = citation.access_scope === "CLASS" && citation.class_id
+        ? `?class_id=${encodeURIComponent(String(citation.class_id))}`
+        : citation.access_scope === "PUBLIC"
+          ? "?scope=public"
+          : "";
       const response =
         await apiRequest<SourceResponse>(
-          `/rag/sources/${citation.document_id}/${citation.chunk_id}`,
+          `/rag/sources/${citation.document_id}/${citation.chunk_id}${scopeQuery}`,
           {
             method: "GET",
             token,

@@ -29,7 +29,7 @@ interface RoleDashboardProps {
   classroomsOnly?: boolean;
   user: DashboardUser;
   onNavigate: (page: AppPage) => void;
-  onOpenAssistant?: (documentId: number) => void;
+  onOpenAssistant?: (documentId: number, classId: number) => void;
 }
 
 interface Subject {
@@ -80,6 +80,7 @@ interface AvailableDocument {
   document_type: string;
   file_size: number | string;
   created_at: string;
+  visibility?: "PUBLIC" | "PRIVATE";
 }
 
 interface LearningDocument extends AvailableDocument {
@@ -1183,7 +1184,7 @@ export default function RoleDashboard({
                     <form className="kd-classroom__create-form" onSubmit={(event) => void handleAddMaterial(event)}>
                       <h3>Thêm PDF có sẵn vào lớp</h3>
                       <p className="kd-classroom__hint">
-                        Chọn tài liệu công khai, đã duyệt và sẵn sàng của môn này. Không tải lại PDF hay xử lý RAG lần nữa.
+                        Chọn học liệu đã duyệt, sẵn sàng của môn này. Tài liệu PRIVATE chỉ truy cập được sau khi được chia sẻ vào lớp.
                       </p>
                       {availableError && <p role="alert" className="kd-classroom__alert kd-classroom__alert--error">{availableError}</p>}
                       <label>
@@ -1192,7 +1193,7 @@ export default function RoleDashboard({
                           required disabled={busy || materialsLoading || !!availableError}>
                           <option value="">-- Chọn tài liệu --</option>
                           {availableDocuments.map((doc) => (
-                            <option key={doc.document_id} value={doc.document_id}>{doc.title}</option>
+                            <option key={doc.document_id} value={doc.document_id}>{doc.title} · {doc.visibility === "PRIVATE" ? "Chỉ lớp" : "Công khai"}</option>
                           ))}
                         </select>
                       </label>
@@ -1225,7 +1226,7 @@ export default function RoleDashboard({
                               <span className="material-symbols-outlined">picture_as_pdf</span>
                               <div className="kd-classroom__list-body">
                                 <strong>{doc.title}</strong>
-                                <small>PDF · {doc.added_by_name}</small>
+                                <small>PDF · {doc.added_by_name} · {doc.visibility === "PRIVATE" ? "Chỉ trong lớp được chia sẻ" : "Công khai toàn hệ thống"}</small>
                               </div>
                               <button type="button" className="kd-classroom__button kd-classroom__button--quiet"
                                 disabled={!token || readingDocument !== null || busy} onClick={() => openPdf(doc)}>
@@ -1233,7 +1234,7 @@ export default function RoleDashboard({
                               </button>
                               {onOpenAssistant && (
                                 <button type="button" className="kd-classroom__button kd-classroom__button--quiet"
-                                  disabled={busy} onClick={() => onOpenAssistant(doc.document_id)}>
+                                  disabled={busy} onClick={() => onOpenAssistant(doc.document_id, classDetail.class_id)}>
                                   Hỏi AI
                                 </button>
                               )}

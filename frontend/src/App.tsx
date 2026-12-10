@@ -171,6 +171,8 @@ export default function App() {
     setAiInitialDocumentId,
   ] = useState<number | null>(null);
 
+  const [aiInitialClassId, setAiInitialClassId] = useState<number | null>(null);
+
   const [avatarSrc, setAvatarSrc] =
     useState<string | null>(null);
 
@@ -306,6 +308,7 @@ export default function App() {
     setActivePage("dashboard");
 
     setAiInitialDocumentId(null);
+    setAiInitialClassId(null);
     setAvatarSrc(null);
 
     setAuthMode("login");
@@ -397,6 +400,7 @@ export default function App() {
 
     setActivePage("dashboard");
     setAiInitialDocumentId(null);
+    setAiInitialClassId(null);
     setEmail("");
 
     switchAuth("login");
@@ -419,6 +423,7 @@ export default function App() {
 
     setActivePage("dashboard");
     setAiInitialDocumentId(null);
+    setAiInitialClassId(null);
 
     setEmail(accountEmail);
     setPassword("");
@@ -493,6 +498,9 @@ export default function App() {
 
     if (page === "ai") return canUseAi;
 
+    // Sinh viên học thông qua các lớp đã ghi danh; không mở danh mục môn.
+    if (page === "subjects") return role !== "STUDENT";
+
     if (
       page === "documents" ||
       page === "review"
@@ -516,6 +524,7 @@ export default function App() {
 
     if (page === "ai") {
       setAiInitialDocumentId(null);
+      setAiInitialClassId(null);
     }
 
     setActivePage(page);
@@ -567,7 +576,9 @@ export default function App() {
           canUseAi ? (
           <RagChat
             token={token}
+            role={user.role as "STUDENT" | "TEACHER" | "ADMIN"}
             initialDocumentId={aiInitialDocumentId}
+            initialClassId={aiInitialClassId}
           />
         ) : currentPage === "subjects" ? (
           <SubjectsPage token={token} role={user.role} />
@@ -581,6 +592,7 @@ export default function App() {
             onManageDocuments={() => handleNavigate("documents")}
             onOpenAssistant={(documentId) => {
               setAiInitialDocumentId(documentId);
+              setAiInitialClassId(null);
               setActivePage("ai");
             }}
           />
@@ -602,8 +614,9 @@ export default function App() {
             classroomsOnly={currentPage === "admin-classrooms" && canManageUsers}
             user={user}
             onNavigate={handleNavigate}
-            onOpenAssistant={canUseAi ? (documentId) => {
+            onOpenAssistant={canUseAi ? (documentId, classId) => {
               setAiInitialDocumentId(documentId);
+              setAiInitialClassId(classId);
               setActivePage("ai");
             } : undefined}
           />

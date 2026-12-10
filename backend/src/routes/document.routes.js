@@ -79,7 +79,7 @@ router.get("/my-contributions", verifyToken, authorizeRoles("STUDENT"), async (r
     const [rows] = await pool.query(`
       SELECT d.document_id, d.title, d.subject_id, s.subject_name,
              d.review_status, d.status, d.rejection_reason, d.created_at,
-             d.contribution_note
+             d.contribution_note, d.visibility
       FROM documents d LEFT JOIN subjects s ON s.subject_id = d.subject_id
       WHERE d.uploaded_by = ? AND d.uploaded_role = 'STUDENT' AND d.deleted_at IS NULL
       ORDER BY d.document_id DESC LIMIT 500`, [req.user.userId]);

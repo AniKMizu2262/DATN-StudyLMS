@@ -48,14 +48,9 @@ const ROLE_LABELS: Record<UserRole, string> = {
 const ROLE_MENUS: Record<UserRole, MenuItem[]> = {
   STUDENT: [
     {
-      label: "Màn hình chính",
-      icon: "home",
-      page: "dashboard",
-    },
-    {
-      label: "Môn học",
+      label: "Lớp học của tôi",
       icon: "school",
-      page: "subjects",
+      page: "dashboard",
     },
     {
       label: "Thư viện tài liệu",
@@ -163,7 +158,7 @@ function getPageTitle(
 ): string {
   switch (page) {
     case "dashboard":
-      return "Màn hình chính";
+      return role === "STUDENT" ? "Lớp học của tôi" : "Màn hình chính";
 
     case "ai":
       return "Trợ lý Kdocument AI";

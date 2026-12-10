@@ -44,9 +44,15 @@ const parsePositiveId = (value) => {
 // ======================================================
 
 // Trả false với ID không hợp lệ, không cần truy vấn MySQL.
-const isOwnedSession = async (sessionId, userId) => {
+const isOwnedSession = async (sessionId, userId, classId) => {
     const validSessionId = parsePositiveId(sessionId);
     const validUserId = parsePositiveId(userId);
+    const hasContext = classId !== undefined;
+    const validClassId = classId === null || classId === undefined
+        ? null
+        : parsePositiveId(classId);
+    if (hasContext && classId !== null && classId !== undefined &&
+        (validClassId === null || validClassId > 4294967295)) return false;
 
     if (
         validSessionId === null ||
@@ -56,7 +62,7 @@ const isOwnedSession = async (sessionId, userId) => {
     }
 
     const [rows] = await pool.query(
-        `SELECT session_id
+        `SELECT session_id, class_id
          FROM chat_sessions
          WHERE session_id = ?
            AND user_id = ?
@@ -64,7 +70,10 @@ const isOwnedSession = async (sessionId, userId) => {
         [validSessionId, validUserId]
     );
 
-    return rows.length > 0;
+    if (!rows.length) return false;
+    if (!hasContext) return true;
+    const storedClassId = rows[0].class_id == null ? null : Number(rows[0].class_id);
+    return storedClassId === validClassId;
 };
 
 // ======================================================
@@ -84,6 +93,7 @@ const saveRagTurn = async ({
     userId,
     sessionId = null,
     documentId,
+    classId = null,
     question,
     answer,
     model = null,
@@ -99,6 +109,9 @@ const saveRagTurn = async ({
     const validSessionId = sessionId === null
         ? null
         : parsePositiveId(sessionId);
+    const validClassId = classId === null
+        ? null
+        : parsePositiveId(classId);
 
     // Kiểm tra trước khi mở transaction.
     //
@@ -110,6 +123,7 @@ const saveRagTurn = async ({
         validUserId === null ||
         validDocumentId === null ||
         (sessionId !== null && validSessionId === null) ||
+        (classId !== null && (validClassId === null || validClassId > 4294967295)) ||
         typeof question !== "string" ||
         !question.trim() ||
         typeof answer !== "string" ||
@@ -174,11 +188,12 @@ const saveRagTurn = async ({
             // bản ghi phiên mới cũng được rollback.
             const [result] = await connection.query(
                 `INSERT INTO chat_sessions
-                    (user_id, title)
-                 VALUES (?, ?)`,
+                    (user_id, title, class_id)
+                 VALUES (?, ?, ?)`,
                 [
                     validUserId,
-                    generatedTitle
+                    generatedTitle,
+                    validClassId
                 ]
             );
 
@@ -197,7 +212,7 @@ const saveRagTurn = async ({
             // FOR UPDATE khóa bản ghi trong transaction,
             // tránh phiên bị xóa giữa lúc đang ghi tin nhắn.
             const [rows] = await connection.query(
-                `SELECT session_id
+                `SELECT session_id, class_id
                  FROM chat_sessions
                  WHERE session_id = ?
                    AND user_id = ?
@@ -215,7 +230,19 @@ const saveRagTurn = async ({
                 );
 
                 error.code = "SESSION_NOT_FOUND";
+                error.statusCode = 404;
+                throw error;
+            }
 
+            const storedClassId = rows[0].class_id == null
+                ? null
+                : Number(rows[0].class_id);
+            if (storedClassId !== validClassId) {
+                const error = new Error(
+                    "Phiên hội thoại thuộc không gian học liệu khác. Hãy tạo chat mới trong lớp hoặc thư viện hiện tại."
+                );
+                error.code = "SESSION_CONTEXT_MISMATCH";
+                error.statusCode = 409;
                 throw error;
             }
         }

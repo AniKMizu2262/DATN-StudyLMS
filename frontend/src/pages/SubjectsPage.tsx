@@ -79,8 +79,10 @@ export default function SubjectsPage({
   // [01] STATE VÀ PHÂN QUYỀN
   // ====================================================
 
-  const isAdmin = role.toUpperCase() === "ADMIN";
-  const isTeacher = role.toUpperCase() === "TEACHER";
+  const normalizedRole = role.toUpperCase();
+  const isAdmin = normalizedRole === "ADMIN";
+  const isTeacher = normalizedRole === "TEACHER";
+  const isStudent = normalizedRole === "STUDENT";
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -183,13 +185,17 @@ export default function SubjectsPage({
     ? "Môn học phụ trách"
     : isAdmin
       ? "Quản lý môn học"
-      : "Danh sách môn học";
+      : isStudent
+        ? "Khám phá môn học"
+        : "Danh sách môn học";
 
   const pageDescription = isTeacher
     ? "Các môn học được phân công cho giảng viên."
     : isAdmin
       ? "Quản lý môn học và phân công giảng viên phụ trách."
-      : "Tra cứu các môn học trong hệ thống Kdocument.";
+      : isStudent
+        ? "Danh mục các môn học hiện có. Việc hiển thị môn học không đồng nghĩa bạn đã được ghi danh vào lớp."
+        : "Tra cứu các môn học trong hệ thống Kdocument.";
 
   // ====================================================
   // [02] DANH SÁCH MÔN HỌC, TÌM KIẾM VÀ LỌC
@@ -715,7 +721,10 @@ export default function SubjectsPage({
 
   return (
     <section
-      className="kd-subjects"
+      className={
+        "kd-subjects" +
+        (isStudent ? " kd-subjects--student" : "")
+      }
       aria-label={pageTitle}
     >
       {/* ============================================= */}
@@ -1184,22 +1193,24 @@ export default function SubjectsPage({
       {/* [05.5] THỐNG KÊ MÔN HỌC */}
       {/* ============================================= */}
 
-      <div className="kd-subjects__stats">
-        <div className="kd-subjects__stat">
-          <span>Tổng số môn</span>
-          <strong>{statistics.total}</strong>
-        </div>
+      {!isStudent && (
+        <div className="kd-subjects__stats">
+          <div className="kd-subjects__stat">
+            <span>Tổng số môn</span>
+            <strong>{statistics.total}</strong>
+          </div>
 
-        <div className="kd-subjects__stat">
-          <span>Đang hoạt động</span>
-          <strong>{statistics.active}</strong>
-        </div>
+          <div className="kd-subjects__stat">
+            <span>Đang hoạt động</span>
+            <strong>{statistics.active}</strong>
+          </div>
 
-        <div className="kd-subjects__stat">
-          <span>Ngừng hoạt động</span>
-          <strong>{statistics.inactive}</strong>
+          <div className="kd-subjects__stat">
+            <span>Ngừng hoạt động</span>
+            <strong>{statistics.inactive}</strong>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ============================================= */}
       {/* [05.6] TÌM KIẾM VÀ LỌC */}
@@ -1217,7 +1228,11 @@ export default function SubjectsPage({
             onChange={(event) =>
               setKeyword(event.target.value)
             }
-            placeholder="Tìm theo mã hoặc tên môn học..."
+            placeholder={
+              isStudent
+                ? "Tìm theo tên hoặc mã môn học..."
+                : "Tìm theo mã hoặc tên môn học..."
+            }
             aria-label="Tìm kiếm môn học"
           />
         </div>
@@ -1233,7 +1248,7 @@ export default function SubjectsPage({
           aria-label="Lọc trạng thái môn học"
         >
           <option value="ALL">
-            Tất cả trạng thái
+            {isStudent ? "Tất cả môn học" : "Tất cả trạng thái"}
           </option>
 
           <option value="ACTIVE">
@@ -1245,6 +1260,14 @@ export default function SubjectsPage({
           </option>
         </select>
       </div>
+
+      {isStudent && !isLoading && !error && (
+        <p className="kd-subjects__student-result-count" aria-live="polite">
+          {!keyword.trim() && statusFilter === "ALL"
+            ? `Hiện có ${subjects.length} môn học trong danh mục.`
+            : `Tìm thấy ${filteredSubjects.length}/${subjects.length} môn học.`}
+        </p>
+      )}
 
       {/* ============================================= */}
       {/* [05.7] TRẠNG THÁI DANH SÁCH MÔN HỌC */}
@@ -1304,8 +1327,12 @@ export default function SubjectsPage({
           {filteredSubjects.map((subject) => (
             <article
               key={subject.subject_id}
-              className="kd-subjects__card"
-             data-kd-subject-card="true">
+              className={
+                "kd-subjects__card" +
+                (isStudent ? " kd-subjects__card--student" : "")
+              }
+              data-kd-subject-card="true"
+            >
               {/* Biểu tượng và trạng thái */}
               <div className="kd-subjects__card-top">
                 <div className="kd-subjects__icon">
@@ -1342,61 +1369,69 @@ export default function SubjectsPage({
                   "Chưa có mô tả cho môn học này."}
               </p>
 
-              {/* Chức năng theo vai trò */}
-              <div className="kd-subjects__card-footer">
-                <span>
-                  Mã ID: {subject.subject_id}
-                </span>
-
-                {isTeacher && (
-                  <span className="kd-subjects__assigned">
-                    Môn phụ trách
+              {/* Chức năng theo vai trò: chỉ ADMIN / TEACHER hiển thị */}
+              {!isStudent && (
+                <div className="kd-subjects__card-footer">
+                  <span>
+                    Mã ID: {subject.subject_id}
                   </span>
-                )}
 
-                {/* ADMIN: Phân công và chỉnh sửa */}
-                {isAdmin && (
-                  <div className="kd-subjects__card-actions">
-                    <button
-                      type="button"
-                      className="kd-subjects__edit"
-                      onClick={() =>
-                        openTeacherPanel(subject)
-                      }
-                      disabled={isBusy}
-                    >
-                      <span className="material-symbols-outlined">
-                        group_add
-                      </span>
+                  {isTeacher && (
+                    <span className="kd-subjects__assigned">
+                      Môn phụ trách
+                    </span>
+                  )}
 
-                      Phân công
-                    </button>
+                  {/* ADMIN: Phân công và chỉnh sửa */}
+                  {isAdmin && (
+                    <div className="kd-subjects__card-actions">
+                      <button
+                        type="button"
+                        className="kd-subjects__edit"
+                        onClick={() =>
+                          openTeacherPanel(subject)
+                        }
+                        disabled={isBusy}
+                      >
+                        <span className="material-symbols-outlined">
+                          group_add
+                        </span>
 
-                    <button
-                      type="button"
-                      className="kd-subjects__edit"
-                      onClick={() =>
-                        openEditForm(subject)
-                      }
-                      disabled={isBusy}
-                    >
-                      <span className="material-symbols-outlined">
-                        edit
-                      </span>
+                        Phân công
+                      </button>
 
-                      Chỉnh sửa
-                    </button>
-                  </div>
-                )}
-              
-              </div>
+                      <button
+                        type="button"
+                        className="kd-subjects__edit"
+                        onClick={() =>
+                          openEditForm(subject)
+                        }
+                        disabled={isBusy}
+                      >
+                        <span className="material-symbols-outlined">
+                          edit
+                        </span>
+
+                        Chỉnh sửa
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* [05.9] TÀI LIỆU THUỘC MÔN HỌC */}
-              <div data-kd-subject-panel="true"><SubjectDocumentsWidget
-                token={token}
-                subjectId={subject.subject_id}
-                subjectName={subject.subject_name}
-              /></div>
+              <div
+                data-kd-subject-panel="true"
+                className={
+                  isStudent ? "kd-subjects__student-document-panel" : undefined
+                }
+              >
+                <SubjectDocumentsWidget
+                  token={token}
+                  subjectId={subject.subject_id}
+                  subjectName={subject.subject_name}
+                />
+              </div>
             </article>
 
           ))}

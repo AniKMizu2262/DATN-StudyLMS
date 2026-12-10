@@ -4,7 +4,9 @@ const pool = require("../config/database");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const UPLOAD_DIR = path.resolve(__dirname, "../../uploads/documents");
-const ELIGIBLE = "d.subject_id = ? AND d.deleted_at IS NULL AND d.visibility = 'PUBLIC' AND d.status = 'READY' AND d.review_status = 'APPROVED'";
+// Chia sẻ lớp có thể áp dụng cho cả PUBLIC và PRIVATE.
+// PRIVATE chỉ được sinh viên truy cập nếu đã ghi danh lớp này.
+const ELIGIBLE = "d.subject_id = ? AND d.deleted_at IS NULL AND d.status = 'READY' AND d.review_status = 'APPROVED'";
 
 function fail(statusCode, message) {
   const error = new Error(message);
@@ -65,7 +67,7 @@ async function access(db, req, write = false, managerOnly = false) {
   }
   if (!member || (managerOnly && !manager)) fail(403, "Bạn không có quyền thực hiện thao tác này");
   if (write && classroom.status !== "ACTIVE") fail(409, "Lớp đã lưu trữ, chỉ được xem");
-  return {classId, subjectId: classroom.subject_id, manager, userId: Number(user.userId)};
+  return {classId, subjectId: classroom.subject_id, manager, userId: Number(user.userId), role: user.role};
 }
 async function transaction(fn) {
   const db = await pool.getConnection();
@@ -81,8 +83,22 @@ async function checkPdf(key) {
 }
 async function validateDocuments(db, ctx, ids) {
   if (!ids.length) return;
-  const [rows] = await db.query(`SELECT d.document_id, d.file_key FROM documents d WHERE ${ELIGIBLE} AND d.document_id IN (${ids.map(() => "?").join(",")}) FOR UPDATE`, [ctx.subjectId, ...ids]);
-  if (rows.length !== ids.length) fail(409, "Chỉ đính kèm tài liệu công khai, đã duyệt, sẵn sàng của môn học này");
+  const shareScope = `(${ELIGIBLE} AND (
+    d.visibility = 'PUBLIC'
+    OR (? = 'TEACHER' AND d.visibility = 'PRIVATE')
+    OR (? = 'ADMIN' AND d.visibility = 'PRIVATE'
+        AND d.uploaded_role = 'ADMIN'
+        AND d.uploaded_by = ?)
+  ))`;
+  const [rows] = await db.query(
+    `SELECT d.document_id, d.file_key
+     FROM documents d
+     WHERE ${shareScope}
+       AND d.document_id IN (${ids.map(() => "?").join(",")})
+     FOR UPDATE`,
+    [ctx.subjectId, ctx.role, ctx.role, ctx.userId, ...ids]
+  );
+  if (rows.length !== ids.length) fail(409, "Chỉ đính kèm học liệu thuộc môn, đã duyệt và được phép chia sẻ vào lớp này");
   for (const doc of rows) await checkPdf(doc.file_key);
 }
 async function replaceDocuments(db, postId, ids) {
@@ -99,7 +115,7 @@ const POST_SELECT = `SELECT p.post_id, p.class_id, p.created_by, p.title, p.cont
   FROM class_posts p JOIN users u ON u.user_id = p.created_by`;
 async function attachDocuments(db, ctx, rows) {
   if (!rows.length) return [];
-  const [docs] = await db.query(`SELECT pd.post_id, d.document_id, d.title, d.document_type, d.file_size FROM class_post_documents pd JOIN documents d ON d.document_id = pd.document_id WHERE ${ELIGIBLE} AND pd.post_id IN (${rows.map(() => "?").join(",")}) ORDER BY pd.document_id`, [ctx.subjectId, ...rows.map(r => r.post_id)]);
+  const [docs] = await db.query(`SELECT pd.post_id, d.document_id, d.title, d.document_type, d.file_size, d.visibility FROM class_post_documents pd JOIN documents d ON d.document_id = pd.document_id WHERE ${ELIGIBLE} AND pd.post_id IN (${rows.map(() => "?").join(",")}) ORDER BY pd.document_id`, [ctx.subjectId, ...rows.map(r => r.post_id)]);
   return rows.map(r => ({...r, comment_count: Number(r.comment_count), documents: docs.filter(d => d.post_id === r.post_id).map(({post_id, ...d}) => d)}));
 }
 async function getPostData(db, ctx, postId) {
@@ -123,7 +139,20 @@ const listPosts = handler(async (req, res) => {
 });
 const availableDocuments = handler(async (req, res) => {
   const ctx = await access(pool, req, false, true);
-  const [rows] = await pool.query(`SELECT d.document_id, d.title, d.document_type, d.file_size FROM documents d WHERE ${ELIGIBLE} ORDER BY d.document_id DESC LIMIT 500`, [ctx.subjectId]);
+  const shareScope = `(${ELIGIBLE} AND (
+    d.visibility = 'PUBLIC'
+    OR (? = 'TEACHER' AND d.visibility = 'PRIVATE')
+    OR (? = 'ADMIN' AND d.visibility = 'PRIVATE'
+        AND d.uploaded_role = 'ADMIN'
+        AND d.uploaded_by = ?)
+  ))`;
+  const [rows] = await pool.query(
+    `SELECT d.document_id, d.title, d.document_type, d.file_size, d.visibility
+     FROM documents d
+     WHERE ${shareScope}
+     ORDER BY d.document_id DESC LIMIT 500`,
+    [ctx.subjectId, ctx.role, ctx.role, ctx.userId]
+  );
   return ok(res, rows);
 });
 const getPost = handler(async (req, res) => {

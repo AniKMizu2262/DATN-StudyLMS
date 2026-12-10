@@ -2,7 +2,7 @@
 const { Router } = require("express");
 const multer = require("multer");
 const { MAX_BYTES } = require("../services/ragAttachment.service");
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 4, fieldSize: 4096, parts: 6 } }).single("attachment");
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1, fields: 5, fieldSize: 4096, parts: 7 } }).single("attachment");
 // Giới hạn một lượt PDF riêng đồng thời trên mỗi tiến trình để tránh quá tải.
 let attachmentBusy = null;
 const askWithOptionalFile = (req, res, next) => {
@@ -37,6 +37,8 @@ const {
     getRagSource
 } = require("../controllers/ragSource.controller");
 
+const { listRagDocuments } = require("../controllers/ragDocuments.controller");
+
 // ======================================================
 // KDOCUMENT - ROUTES RAG
 // JWT + HỎI ĐÁP + NGUỒN TRÍCH DẪN
@@ -52,6 +54,9 @@ const createRagRouter = (verifyAccessToken) => {
     }
 
     const router = Router();
+
+    // Danh sách học liệu theo lớp/thư viện cho STUDENT và TEACHER.
+    router.get("/documents", verifyAccessToken, listRagDocuments);
 
     // [02] Hỏi đáp theo tài liệu
     router.post(

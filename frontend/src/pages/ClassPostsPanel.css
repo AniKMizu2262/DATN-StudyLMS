@@ -36,3 +36,5 @@
 @media (max-width: 600px) { .kd-feed__card { padding: 12px; } .kd-feed__comment-form { flex-wrap: wrap; } }
 
 .kd-feed__new-pdf { padding:12px; background:#faf8fd; border:1px dashed #c7b5e4; border-radius:10px; display:grid; gap:8px; }
+
+.kd-feed select { font: inherit; width: 100%; box-sizing: border-box; border: 1px solid #ded7e9; padding: 10px; border-radius: 9px; background: #fff; color: #253047; }

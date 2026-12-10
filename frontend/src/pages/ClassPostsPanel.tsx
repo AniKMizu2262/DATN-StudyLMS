@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { apiRequest } from "../services/api";
 import "./ClassPostsPanel.css";
 
-type Doc = { document_id: number; title: string; document_type: string; file_size: number | string };
+type Doc = { document_id: number; title: string; document_type: string; file_size: number | string; visibility?: "PUBLIC" | "PRIVATE" };
 type Post = { post_id: number; created_by: number; title: string; content: string | null; author_name: string; author_role: string; created_at: string; updated_at: string; comment_count: number; documents: Doc[] };
 type Comment = { comment_id: number; user_id: number; content: string; author_name: string; author_role: string; created_at: string; updated_at: string };
 type Result<T> = { success: boolean; data: T; next_cursor?: number | null; message?: string };
 type Request = <T>(suffix: string, options?: RequestInit) => Promise<Result<T>>;
-type Props = { token: string; classId: number; userId: number; manager: boolean; archived: boolean; onOpenPdf: (doc: Pick<Doc, "document_id" | "title">) => void; onAsk?: (documentId: number) => void; onLibrary?: () => void };
+type Props = { token: string; classId: number; userId: number; manager: boolean; archived: boolean; onOpenPdf: (doc: Pick<Doc, "document_id" | "title">) => void; onAsk?: (documentId: number, classId: number) => void; onLibrary?: () => void };
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Không thể thực hiện thao tác.";
 const dateText = (value: string) => { const d = new Date(value); return Number.isNaN(d.getTime()) ? value : d.toLocaleString("vi-VN"); };
 const roleText = (role: string) => (({ ADMIN: "Quản trị viên", TEACHER: "Giảng viên", STUDENT: "Sinh viên" } as Record<string, string>)[role] || role);
@@ -80,6 +80,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
   const [editor, setEditor] = useState<number | "new" | null>(null);
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [uploadVisibility, setUploadVisibility] = useState<"PUBLIC" | "PRIVATE">("PRIVATE");
   const [selected, setSelected] = useState<number[]>([]);
   const [available, setAvailable] = useState<Doc[]>([]);
   const [availableError, setAvailableError] = useState("");
@@ -107,7 +108,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
     request<Doc[]>("/available-documents", { signal: controller.signal }).then(r => { if (!controller.signal.aborted) setAvailable(r.data); }).catch(e => { if (!controller.signal.aborted) setAvailableError(errorText(e)); }).finally(() => { if (!controller.signal.aborted) setAvailableLoading(false); });
     return () => controller.abort();
   }, [editor, canWrite, request]);
-  function start(post?: Post) { setEditor(post?.post_id ?? "new"); setTitle(post?.title ?? ""); setContent(post?.content ?? ""); setSelected(post?.documents.map(d => d.document_id) ?? []); setSearch(""); setAvailable([]); setError(""); setUploadNotice(""); setPendingUploadIds([]); }
+  function start(post?: Post) { setEditor(post?.post_id ?? "new"); setTitle(post?.title ?? ""); setContent(post?.content ?? ""); setUploadVisibility("PRIVATE"); setSelected(post?.documents.map(d => d.document_id) ?? []); setSearch(""); setAvailable([]); setError(""); setUploadNotice(""); setPendingUploadIds([]); }
   async function run(action: () => Promise<void>) { if (busy || loading) return; setBusy(true); setError(""); try { await action(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }
   async function prepareDocument(id: number) {
     const result = await apiRequest<Result<{ status: string }>>(`/documents/${id}/process`, { token, method: "POST" });
@@ -128,7 +129,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
       setUploadNotice("Đang tải PDF và xử lý RAG. Chưa đăng bài.");
       const body = new FormData();
       body.append("file", file); body.append("title", file.name.replace(/\.pdf$/i, "").trim().slice(0, 255) || "Tài liệu lớp học");
-      body.append("class_id", String(classId)); body.append("visibility", "PUBLIC");
+      body.append("class_id", String(classId)); body.append("visibility", uploadVisibility);
       body.append("document_type", "LECTURE"); body.append("source_type", "OFFICIAL");
       let id: number | null = null;
       try {
@@ -159,7 +160,14 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
       <label>Tiêu đề<input value={title} onChange={e => setTitle(e.target.value)} maxLength={255} required disabled={busy}/></label>
       <label>Nội dung<textarea value={content} onChange={e => setContent(e.target.value)} maxLength={12000} rows={4} placeholder="Hướng dẫn học tập hoặc thông báo..." disabled={busy}/></label>
       <div className="kd-feed__row"><strong>Đính kèm học liệu ({selected.length}/10)</strong>{onLibrary && <button type="button" disabled={busy} onClick={onLibrary}>Quản lý kho PDF</button>}</div>
-      <label className="kd-feed__new-pdf">Tải PDF mới vào kho và đính kèm (công khai sau khi xử lý RAG)
+      <label className="kd-feed__new-pdf">Phạm vi chia sẻ PDF mới
+        <select value={uploadVisibility} onChange={e => setUploadVisibility(e.target.value as "PUBLIC" | "PRIVATE")} disabled={busy}>
+          <option value="PRIVATE">Chỉ chia sẻ trong lớp này</option>
+          <option value="PUBLIC">Công khai toàn hệ thống</option>
+        </select>
+        <small className="kd-feed__muted">Chỉ trong lớp: sinh viên lớp này mới xem được sau khi bài đăng được lưu. Công khai: mọi sinh viên có thể tìm trong thư viện.</small>
+      </label>
+      <label className="kd-feed__new-pdf">Tải PDF mới vào kho và đính kèm
         <input type="file" accept=".pdf,application/pdf" disabled={busy || loading || availableLoading || selected.length >= 10} onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) uploadPdf(file); }}/>
       </label>
       {uploadNotice && <p role="status" className="kd-feed__muted">{uploadNotice}</p>}
@@ -173,7 +181,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
       })}>Thử xử lý lại</button></div>)}
       {availableError && <p role="alert" className="kd-feed__error">{availableError}</p>}
       {availableLoading ? <p>Đang tải tài liệu...</p> : <><input aria-label="Tìm tài liệu" placeholder="Tìm tên hoặc ID tài liệu..." value={search} onChange={e => setSearch(e.target.value)} disabled={busy} />
-      <div className="kd-feed__picker">{available.filter(d => selected.includes(d.document_id) || `${d.title} ${d.document_id}`.toLowerCase().includes(search.toLowerCase())).map(d => <label key={d.document_id} className="kd-feed__pick"><input type="checkbox" checked={selected.includes(d.document_id)} disabled={busy || (!selected.includes(d.document_id) && selected.length >= 10)} onChange={e => setSelected(old => e.target.checked ? [...old, d.document_id] : old.filter(id => id !== d.document_id))}/><span>{d.title} <small>· ID {d.document_id}</small></span></label>)}{!available.length && <p className="kd-feed__muted">Chưa có tài liệu đủ điều kiện. Có thể đăng thông báo chỉ bằng văn bản.</p>}</div></>}
+      <div className="kd-feed__picker">{available.filter(d => selected.includes(d.document_id) || `${d.title} ${d.document_id}`.toLowerCase().includes(search.toLowerCase())).map(d => <label key={d.document_id} className="kd-feed__pick"><input type="checkbox" checked={selected.includes(d.document_id)} disabled={busy || (!selected.includes(d.document_id) && selected.length >= 10)} onChange={e => setSelected(old => e.target.checked ? [...old, d.document_id] : old.filter(id => id !== d.document_id))}/><span>{d.title} <small>· ID {d.document_id}{d.visibility === "PRIVATE" ? " · Chỉ lớp" : d.visibility === "PUBLIC" ? " · Công khai" : ""}</small></span></label>)}{!available.length && <p className="kd-feed__muted">Chưa có tài liệu đủ điều kiện. Có thể đăng thông báo chỉ bằng văn bản.</p>}</div></>}
       {selected.filter(id => !available.some(d => d.document_id === id)).map(id => <div key={id} className="kd-feed__row"><span>Tài liệu ID {id} không có trong danh sách chọn</span><button type="button" disabled={busy} onClick={() => setSelected(old => old.filter(x => x !== id))}>Bỏ</button></div>)}
       <div className="kd-feed__actions"><button type="button" disabled={busy} onClick={() => setEditor(null)}>Hủy</button><button className="kd-feed__primary" disabled={busy || loading || availableLoading || !!availableError || !title.trim()}>{editor === "new" ? "Đăng bài" : "Lưu thay đổi"}</button></div>
     </form>)}
@@ -181,7 +189,7 @@ export default function ClassPostsPanel({ token, classId, userId, manager, archi
     {posts.map(post => <article className="kd-feed__card" key={post.post_id}>
       <div className="kd-feed__row"><div className="kd-feed__author"><span className="kd-feed__avatar" aria-hidden="true">{post.author_name.slice(0, 2).toUpperCase()}</span><div className="kd-feed__meta"><strong>{post.author_name}</strong><span>{roleText(post.author_role)} · {dateText(post.created_at)}</span></div></div>{canWrite && <div className="kd-feed__actions"><button type="button" disabled={busy || editor !== null} onClick={() => start(post)}>Sửa</button><button type="button" disabled={busy || editor !== null} onClick={async () => { if ((await confirmAction("Xóa bài đăng và các bình luận? PDF gốc vẫn được giữ lại.", { title: "Xóa bài đăng", confirmLabel: "Xóa bài đăng", tone: "danger" }))) void run(async () => { await request(`/${post.post_id}`, { method: "DELETE" }); setReload(v => v + 1); }); }}>Xóa</button></div>}</div>
       <h3>{post.title}</h3>{post.content && <p className="kd-feed__body">{post.content}</p>}
-      {post.documents.map(d => <div className="kd-feed__attachment" key={d.document_id}><span className="material-symbols-outlined kd-feed__pdf" aria-hidden="true">picture_as_pdf</span><div className="kd-feed__doc"><strong>{d.title}</strong><small>PDF · {Math.round(Number(d.file_size) / 1024)} KB</small></div><button type="button" onClick={() => onOpenPdf(d)}>Đọc PDF</button>{onAsk && <button type="button" onClick={() => onAsk(d.document_id)}>Hỏi AI</button>}</div>)}
+      {post.documents.map(d => <div className="kd-feed__attachment" key={d.document_id}><span className="material-symbols-outlined kd-feed__pdf" aria-hidden="true">picture_as_pdf</span><div className="kd-feed__doc"><strong>{d.title}</strong><small>PDF · {Math.round(Number(d.file_size) / 1024)} KB · {d.visibility === "PRIVATE" ? "Chỉ trong lớp" : "Công khai"}</small></div><button type="button" onClick={() => onOpenPdf(d)}>Đọc PDF</button>{onAsk && <button type="button" onClick={() => onAsk(d.document_id, classId)}>Hỏi AI</button>}</div>)}
       <button className="kd-feed__comment-toggle" type="button" aria-expanded={openComments.includes(post.post_id)} onClick={() => setOpenComments(old => old.includes(post.post_id) ? old.filter(id => id !== post.post_id) : [...old, post.post_id])}><span className="material-symbols-outlined" aria-hidden="true">chat_bubble_outline</span>{post.comment_count} bình luận · {openComments.includes(post.post_id) ? "Thu gọn" : "Xem / trao đổi"}</button>
       {openComments.includes(post.post_id) && <Comments post={post} request={request} userId={userId} manager={manager} archived={archived} onCount={delta => setPosts(old => old.map(p => p.post_id === post.post_id ? { ...p, comment_count: Math.max(0, p.comment_count + delta) } : p))}/>}
     </article>)}

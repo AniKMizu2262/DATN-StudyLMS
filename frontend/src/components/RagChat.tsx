@@ -20,11 +20,10 @@ import "./RagChat.css";
 // KDOCUMENT - DAY21
 // RAG CHAT + DOCUMENT SELECTOR
 //
-// - Chọn môn học theo tên
-// - Chọn tài liệu theo tên
-// - Dùng cho STUDENT và TEACHER
-// - Giữ lịch sử chat và citations
-// - Backend tiếp tục kiểm tra quyền truy cập
+// - STUDENT/TEACHER chọn thư viện công khai hoặc lớp mình tham gia/phụ trách
+// - Chọn môn và tài liệu trong đúng phạm vi đã chọn
+// - ADMIN giữ bộ chọn và phạm vi AI toàn hệ thống hiện tại
+// - Giữ lịch sử chat và citations; backend xác thực context ở từng lượt hỏi
 // ======================================================
 
 interface LibraryCitation {
@@ -34,6 +33,8 @@ interface LibraryCitation {
   chunk_id: number;
   page_number: number | null;
   score?: number;
+  class_id?: number | null;
+  access_scope?: "PUBLIC" | "CLASS";
 }
 
 interface AttachmentCitation {
@@ -51,6 +52,7 @@ interface RagResponse {
   data?: {
     session_id: number;
     document_id: number;
+    class_id?: number | null;
     answer: string;
     model: string | null;
     citations: Citation[];
@@ -60,6 +62,7 @@ interface RagResponse {
 interface ChatSession {
   session_id: number;
   subject_id: number | null;
+  class_id?: number | null;
   title: string;
   created_at: string;
   updated_at: string;
@@ -110,8 +113,9 @@ interface ChatTurn {
 
 interface RagChatProps {
   token: string;
-  // DAY23_AI_HANDOFF
+  role: "STUDENT" | "TEACHER" | "ADMIN";
   initialDocumentId?: number | null;
+  initialClassId?: number | null;
 }
 
 interface PublicDocument {
@@ -120,12 +124,35 @@ interface PublicDocument {
   subject_code?: string | null;
   subject_name?: string | null;
   title: string;
+  visibility?: "PUBLIC" | "PRIVATE";
 }
 
 interface PublicDocumentsResponse {
   success: boolean;
   message?: string;
   data?: PublicDocument[];
+  context?: {
+    type: "PUBLIC" | "CLASS";
+    class_id: number | null;
+    class_name?: string;
+    subject_name?: string;
+    subject_code?: string;
+  };
+}
+
+interface ClassroomOption {
+  class_id: number;
+  subject_id: number;
+  subject_code: string;
+  subject_name: string;
+  class_name: string;
+  status: "ACTIVE" | "ARCHIVED";
+}
+
+interface ClassroomListResponse {
+  success: boolean;
+  message?: string;
+  data?: ClassroomOption[];
 }
 
 // ======================================================
@@ -267,11 +294,18 @@ const findLatestDocumentId = (
 
 export default function RagChat({
   token,
+  role,
   initialDocumentId = null,
+  initialClassId = null,
 }: RagChatProps) {
   // ====================================================
-  // [03.1] DOCUMENT SELECTOR
+  // [03.1] CLASS / DOCUMENT SELECTOR
   // ====================================================
+
+  const [classrooms, setClassrooms] = useState<ClassroomOption[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState("");
+  const [isClassesLoading, setIsClassesLoading] = useState(role !== "ADMIN");
+  const [classesError, setClassesError] = useState("");
 
   const [documentId, setDocumentId] =
     useState("");
@@ -398,6 +432,41 @@ export default function RagChat({
     isSessionLoading ||
     sessionActionId !== null;
 
+  // STUDENT/TEACHER chỉ được chọn lớp mình tham gia/phụ trách.
+  useEffect(() => {
+    if (role === "ADMIN") {
+      setIsClassesLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsClassesLoading(true);
+    setClassesError("");
+    void apiRequest<ClassroomListResponse>("/classes/mine", {
+      method: "GET", token, signal: controller.signal,
+    }).then(response => {
+      if (controller.signal.aborted) return;
+      if (!response.success || !Array.isArray(response.data)) {
+        throw new Error(response.message || "Không tải được danh sách lớp học.");
+      }
+      setClassrooms(response.data.filter(item => Number.isSafeInteger(Number(item.class_id)) && Number(item.class_id) > 0));
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setClassrooms([]);
+        setClassesError(error instanceof Error ? error.message : "Không tải được danh sách lớp học.");
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setIsClassesLoading(false);
+    });
+    return () => controller.abort();
+  }, [role, token]);
+
+  useEffect(() => {
+    if (role === "ADMIN") return;
+    if (Number.isSafeInteger(initialClassId) && Number(initialClassId) > 0) {
+      setSelectedClassId(String(initialClassId));
+    }
+  }, [initialClassId, role]);
+
   // DAY23_AI_HANDOFF
   useEffect(() => {
     if (
@@ -418,11 +487,15 @@ export default function RagChat({
     setQuestion("");
     setFormError("");
 
-    // Chọn đúng tài liệu từ thư viện.
+    // Khôi phục đúng lớp trước, sau đó tải danh sách học liệu theo lớp.
+    if (role !== "ADMIN" && initialClassId !== null && initialClassId > 0) {
+      setSelectedClassId(String(initialClassId));
+    }
+    // Chọn đúng tài liệu từ lớp hoặc thư viện công khai.
     setDocumentId(String(initialDocumentId));
 
     nextTurnId.current = 1;
-  }, [initialDocumentId, isHistoryLoading]);
+  }, [initialDocumentId, initialClassId, isHistoryLoading, role]);
 
   // ====================================================
   // [05] NHÓM TÀI LIỆU THEO MÔN
@@ -505,10 +578,11 @@ export default function RagChat({
       setDocumentsError("");
 
       try {
+        const endpoint = role === "ADMIN"
+          ? "/documents/accessible"
+          : `/rag/documents${selectedClassId ? `?class_id=${encodeURIComponent(selectedClassId)}` : ""}`;
         const response =
-          await apiRequest<
-            PublicDocumentsResponse
-          >("/documents/accessible", {
+          await apiRequest<PublicDocumentsResponse>(endpoint, {
             method: "GET",
             token,
             signal: controller.signal,
@@ -561,7 +635,74 @@ export default function RagChat({
     void loadDocuments();
 
     return () => controller.abort();
-  }, [token, documentsReloadKey]);
+  }, [token, documentsReloadKey, role, selectedClassId]);
+
+  // ====================================================
+  // [07A] TÀI LIỆU ĐIỀU HƯỚNG RIÊNG CHO ADMIN
+  // STUDENT/TEACHER dùng /rag/documents đã lọc theo lớp hoặc PUBLIC.
+  // Không gọi fallback metadata cho họ để tránh trộn tài liệu lớp khác.
+  // ====================================================
+
+  useEffect(() => {
+    if (role !== "ADMIN") return;
+    const targetDocumentId = Number(documentId);
+    if (
+      !Number.isSafeInteger(targetDocumentId) ||
+      targetDocumentId <= 0 ||
+      publicDocuments.some(doc => Number(doc.document_id) === targetDocumentId)
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    void apiRequest<{
+      success: boolean;
+      message?: string;
+      data?: PublicDocument;
+    }>(`/documents/${targetDocumentId}`, {
+      method: "GET",
+      token,
+      signal: controller.signal,
+    }).then(response => {
+      if (controller.signal.aborted) return;
+      if (!response.success || !response.data) {
+        throw new Error(response.message || "Không có quyền mở tài liệu lớp học.");
+      }
+
+      setPublicDocuments(current =>
+        current.some(doc => Number(doc.document_id) === targetDocumentId)
+          ? current
+          : [...current, response.data!]
+      );
+      setSelectedSubjectKey(getSubjectKey(response.data));
+    }).catch(error => {
+      if (!controller.signal.aborted) {
+        setDocumentsError(
+          error instanceof Error ? error.message : "Không thể mở tài liệu lớp học."
+        );
+      }
+    });
+
+    return () => controller.abort();
+  }, [documentId, token, publicDocuments, role]);
+
+  // Khi rời điểm mở AI từ lớp để quay về trợ lý chung,
+  // bỏ tài liệu PRIVATE khỏi bộ chọn; thư viện chung chỉ là PUBLIC.
+  useEffect(() => {
+    if (role !== "ADMIN" || initialDocumentId !== null) return;
+
+    const selectedPrivate = publicDocuments.some(
+      doc => String(doc.document_id) === documentId && doc.visibility === "PRIVATE"
+    );
+    if (!selectedPrivate) return;
+
+    setPublicDocuments(current => current.filter(doc => doc.visibility !== "PRIVATE"));
+    setDocumentId("");
+    setActiveSessionId(null);
+    setTurns([]);
+    setFocusedSource(null);
+  }, [initialDocumentId, role, publicDocuments, documentId]);
 
   // ====================================================
   // [08] TỰ ĐỘNG CUỘN CHAT
@@ -610,6 +751,7 @@ export default function RagChat({
         setRetryFileRequired("");
         setActiveSessionId(null);
         setQuestion("");
+        if (initialClassId === null) setSelectedClassId("");
 
         setDocumentId("");
         setSelectedSubjectKey("");
@@ -654,7 +796,9 @@ export default function RagChat({
           setSessions(list.data);
 
           if (
-            list.data.length === 0
+            list.data.length === 0 ||
+            initialClassId !== null ||
+            initialDocumentId !== null
           ) {
             return;
           }
@@ -702,6 +846,7 @@ export default function RagChat({
 
           setTurns(restored);
           setActiveSessionId(latestId);
+          setSelectedClassId(detail.data.session.class_id == null ? "" : String(detail.data.session.class_id));
 
           const latestDocumentId =
             findLatestDocumentId(
@@ -748,7 +893,7 @@ export default function RagChat({
       generationTracker.current++;
       controller.abort();
     };
-  }, [token]);
+  }, [token, initialClassId, initialDocumentId]);
 
   // ====================================================
   // [10] LÀM MỚI LỊCH SỬ CHAT
@@ -848,6 +993,7 @@ export default function RagChat({
       setRetryFileRequired("");
       setFocusedSource(null);
       setActiveSessionId(sessionId);
+      setSelectedClassId(response.data.session.class_id == null ? "" : String(response.data.session.class_id));
 
       setQuestion("");
       setCopiedId(null);
@@ -1220,6 +1366,7 @@ export default function RagChat({
           parsedDocumentId,
         question:
           cleanQuestion,
+        ...(role !== "ADMIN" ? (selectedClassId ? { class_id: Number(selectedClassId) } : { scope: "public" }) : {}),
         ...(source ? { source_chunk_id: source.chunk_id } : {}),
         ...(activeSessionId !== null
           ? {
@@ -1409,9 +1556,28 @@ export default function RagChat({
     setFormError("");
   };
 
+  const changeClassContext = (nextClassId: string) => {
+    if (nextClassId === selectedClassId || isNavigationDisabled) return;
+    setSelectedClassId(nextClassId);
+    setSelectedSubjectKey("");
+    setDocumentId("");
+    setFocusedSource(null);
+    setAttachment(null);
+    setRetryFileRequired("");
+    setActiveSessionId(null);
+    setTurns([]);
+    setQuestion("");
+    setFormError("");
+    setHistoryError("");
+    setCopiedId(null);
+    nextTurnId.current = 1;
+  };
+
   // ====================================================
   // [19] GIAO DIỆN
   // ====================================================
+
+  const selectedClass = classrooms.find(item => String(item.class_id) === selectedClassId);
 
   return (
     <section
@@ -1424,7 +1590,7 @@ export default function RagChat({
         <div className="kd-chat__brand">
           <button type="button" className="kd-chat__icon-button" title={historyHidden ? "Mở lịch sử" : "Thu gọn lịch sử"} aria-label={historyHidden ? "Mở lịch sử" : "Thu gọn lịch sử"} aria-expanded={!historyHidden} onClick={() => setHistoryHidden(v => !v)}>☰</button>
           <div className="kd-chat__brand-icon">✦</div>
-          <div><h2>Kdocument AI</h2><p className="kd-chat__subtitle">Trợ lý học tập · Hỏi đáp có nguồn</p></div>
+          <div><h2>Kdocument AI</h2><p className="kd-chat__subtitle">{role === "ADMIN" ? "Trợ lý hệ thống · Hỏi đáp có nguồn" : selectedClass ? `Trợ lý lớp ${selectedClass.class_name} · Hỏi đáp có nguồn` : "Trợ lý thư viện công khai · Hỏi đáp có nguồn"}</p></div>
         </div>
         <button type="button" className="kd-chat__header-new" onClick={startNewChat} disabled={isNavigationDisabled}>＋ Chat mới</button>
       </header>
@@ -1986,6 +2152,31 @@ export default function RagChat({
                   width: "100%",
                 }}
               >
+                {role !== "ADMIN" && (
+                  <label htmlFor="kd-chat-class" style={{ display: "grid", gap: 6, minWidth: 0 }}>
+                    <span>Không gian học liệu</span>
+                    <select
+                      id="kd-chat-class"
+                      value={selectedClassId}
+                      style={documentSelectStyle}
+                      onChange={event => changeClassContext(event.target.value)}
+                      disabled={isNavigationDisabled || isClassesLoading}
+                    >
+                      <option value="">Thư viện công khai</option>
+                      {classrooms.map(item => (
+                        <option key={item.class_id} value={item.class_id}>
+                          {item.subject_code} · {item.class_name}
+                        </option>
+                      ))}
+                    </select>
+                    <small className="kd-chat__document-hint">
+                      {isClassesLoading ? "Đang tải lớp học..." : selectedClass
+                        ? `${selectedClass.subject_name} · ${selectedClass.status === "ARCHIVED" ? "Lớp đã lưu trữ · chỉ đọc" : "Lớp học của bạn"}`
+                        : "Chỉ dùng tài liệu công khai toàn hệ thống."}
+                    </small>
+                  </label>
+                )}
+
                 {/* CHỌN MÔN HỌC */}
 
                 <label
@@ -2100,7 +2291,7 @@ export default function RagChat({
                         ? "Chọn môn học trước..."
                         : documentsInSubject.length ===
                             0
-                          ? "Chưa có tài liệu công khai"
+                          ? (selectedClassId ? "Chưa có học liệu trong lớp này" : "Chưa có tài liệu công khai")
                           : "Chọn tài liệu theo tên..."}
                     </option>
 
@@ -2115,10 +2306,7 @@ export default function RagChat({
                           }
                           disabled
                         >
-                          Tài liệu #
-                          {documentId}
-                          {" "}
-                          không còn trong thư viện công khai
+                          Tài liệu #{documentId} không còn trong phạm vi được phép
                         </option>
                       )}
 
@@ -2142,7 +2330,9 @@ export default function RagChat({
 
               {/* THÔNG TIN */}
 
-              {documentsError ? (
+              {classesError && role !== "ADMIN" ? (
+                <span className="kd-chat__document-hint" role="alert">{classesError}</span>
+              ) : documentsError ? (
                 <span
                   className="kd-chat__document-hint"
                   role="alert"
@@ -2153,7 +2343,9 @@ export default function RagChat({
                 <span className="kd-chat__document-hint">
                   {isDocumentsLoading
                     ? "Đang tải tài liệu..."
-                    : `${publicDocuments.length} tài liệu công khai đã sẵn sàng`}
+                    : selectedClassId
+                      ? `${publicDocuments.length} học liệu được phép dùng trong lớp này`
+                      : `${publicDocuments.length} tài liệu công khai đã sẵn sàng`}
                   {" · "}
                   <button
                     type="button"

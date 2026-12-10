@@ -136,7 +136,7 @@ export default function CourseMaterialsPage({
             <div className="kd-teacher-docs__file-icon" aria-hidden="true"><span className="material-symbols-outlined">picture_as_pdf</span></div>
             <div className="kd-teacher-docs__info">
               <strong>{doc.title}</strong>
-              <small>{doc.subject_name || (doc.subject_id == null ? "Dùng chung" : subjectNames.get(doc.subject_id) || `Môn #${doc.subject_id}`)} · #{doc.document_id} · {doc.visibility === "PUBLIC" ? "Công khai" : "Theo môn"}</small>
+              <small>{doc.subject_name || (doc.subject_id == null ? "Dùng chung" : subjectNames.get(doc.subject_id) || `Môn #${doc.subject_id}`)} · #{doc.document_id} · {doc.visibility === "PUBLIC" ? "Công khai" : "Chỉ chia sẻ trong lớp"}</small>
               <div className="kd-teacher-docs__status-row">
                 <span className={`kd-teacher-docs__status kd-teacher-docs__status--${doc.review_status.toLowerCase()}`}>{reviewLabel(doc)}</span>
                 {!trash && hint && <small className={`kd-teacher-docs__processing${doc.status === "FAILED" ? " kd-teacher-docs__danger-text" : ""}`}>{hint}</small>}

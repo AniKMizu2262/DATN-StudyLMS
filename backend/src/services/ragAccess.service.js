@@ -2,219 +2,161 @@
 
 const pool = require("../config/database");
 
-// ======================================================
-// KDOCUMENT | DAY20 - KIỂM TRA QUYỀN TRUY CẬP RAG
-//
-// NHIỆM VỤ:
-// 1. Kiểm tra người dùng đã xác thực.
-// 2. Kiểm tra tài liệu tồn tại và chưa bị xóa mềm.
-// 3. Chỉ cho phép hỏi tài liệu đã xử lý RAG (READY).
-// 4. Xác định quyền truy cập theo vai trò.
-//
-// NGHIỆP VỤ:
-// - STUDENT: Hỏi tài liệu PUBLIC + APPROVED.
-// - TEACHER: Hỏi tài liệu PUBLIC hoặc tài liệu
-//            thuộc môn đang được phân công.
-// - ADMIN: Hỏi tài liệu PUBLIC hoặc tài liệu dùng chung.
-//
-// Điều kiện READY và chưa xóa mềm áp dụng cho tất cả.
-//
-// Không phụ thuộc subjects.status (ACTIVE/INACTIVE),
-// vì trạng thái môn học tách biệt với quyền hỏi đáp.
-// ======================================================
-
-// ======================================================
-// [A] KIỂM TRA USER ID
-// ======================================================
-
-// Chấp nhận userId từ JWT ở dạng số hoặc chuỗi số.
-//
-// Không dùng userId do frontend tự truyền trong body.
-//
-// Những ID không hợp lệ sẽ trả về null để không
-// thực hiện truy vấn phân quyền với dữ liệu sai.
 const parseUserId = (value) => {
-
-    if (typeof value === "number") {
-        return Number.isSafeInteger(value) && value > 0
-            ? value
-            : null;
-    }
-
-    if (
-        typeof value === "string" &&
-        /^[1-9]\d*$/.test(value)
-    ) {
-        const id = Number(value);
-
-        return Number.isSafeInteger(id)
-            ? id
-            : null;
-    }
-
-    return null;
+  if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 ? value : null;
+  if (typeof value === "string" && /^[1-9]\d*$/.test(value)) {
+    const id = Number(value);
+    return Number.isSafeInteger(id) ? id : null;
+  }
+  return null;
 };
 
-// ======================================================
-// [B] KIỂM TRA QUYỀN TRUY CẬP RAG
-// ======================================================
+const parseClassId = (value) => {
+  if (typeof value === "number") return Number.isSafeInteger(value) && value > 0 && value <= 4294967295 ? value : null;
+  if (typeof value === "string" && /^[1-9]\d*$/.test(value)) {
+    const id = Number(value);
+    return Number.isSafeInteger(id) && id <= 4294967295 ? id : null;
+  }
+  return null;
+};
 
-const checkDocumentRagAccess = async (documentId, user) => {
+/**
+ * classId === undefined: legacy access check (used only for old citations).
+ * classId === null: public-library scope; STUDENT/TEACHER can only use PUBLIC.
+ * classId > 0: class scope; user must belong to/manage that class and the
+ * document must be public for that subject/common library or shared privately
+ * into that exact class.
+ */
+const checkDocumentRagAccess = async (documentId, user, classId) => {
+  if (!Number.isSafeInteger(documentId) || documentId <= 0) {
+    throw new Error("Mã tài liệu không hợp lệ");
+  }
+  if (!user || typeof user !== "object") return null;
 
-    // --------------------------------------------------
-    // [01] KIỂM TRA DOCUMENT ID
-    // --------------------------------------------------
+  const userId = parseUserId(user.userId);
+  const role = String(user.role || "").toUpperCase();
+  if (userId === null || !["STUDENT", "TEACHER", "ADMIN"].includes(role)) return null;
 
-    // rag.controller.js đã chuẩn hóa document_id.
-    // Service vẫn kiểm tra lại để tránh dùng sai
-    // khi được gọi từ controller khác.
-    if (
-        !Number.isSafeInteger(documentId) ||
-        documentId <= 0
-    ) {
-        throw new Error("Mã tài liệu không hợp lệ");
-    }
+  // ADMIN giữ nguyên quyền AI hiện tại, không tham gia context Classroom.
+  if (role === "ADMIN") classId = undefined;
 
-    // --------------------------------------------------
-    // [02] KIỂM TRA THÔNG TIN ĐĂNG NHẬP
-    // --------------------------------------------------
+  if (classId !== undefined && classId !== null) {
+    const validClassId = parseClassId(classId);
+    if (validClassId === null || !["STUDENT", "TEACHER"].includes(role)) return null;
 
-    if (!user || typeof user !== "object") {
-        return null;
-    }
+    const membership = role === "STUDENT"
+      ? `EXISTS (
+           SELECT 1 FROM class_enrollments ce
+           WHERE ce.class_id = c.class_id AND ce.student_id = ?
+         )`
+      : `EXISTS (
+           SELECT 1 FROM class_teachers ct
+           INNER JOIN subject_teachers st
+             ON st.teacher_id = ct.teacher_id AND st.subject_id = c.subject_id
+           WHERE ct.class_id = c.class_id AND ct.teacher_id = ?
+         )`;
 
-    const userId = parseUserId(user.userId);
-
-    // Giữ tương thích với middleware JWT hiện tại.
-    const role = String(user.role || "").toUpperCase();
-
-    if (
-        userId === null ||
-        !["STUDENT", "TEACHER", "ADMIN"].includes(role)
-    ) {
-        return null;
-    }
-
-    // --------------------------------------------------
-    // [03] TRUY VẤN MYSQL CÓ KIỂM TRA QUYỀN
-    // --------------------------------------------------
-
-    // Toàn bộ điều kiện được kiểm tra ngay trong SQL.
-    //
-    // Điều kiện bắt buộc cho mọi vai trò:
-    //
-    // - document_id phải tồn tại.
-    // - deleted_at IS NULL.
-    // - status = READY.
-    //
-    // Sau đó áp dụng một trong ba nhóm quyền:
-    //
-    // A. Tài liệu PUBLIC + APPROVED.
-    //
-    // B. TEACHER đang phụ trách môn học đó.
-    //
-    // C. ADMIN quản lý tài liệu dùng chung.
-    //
-    // Sử dụng placeholder (?) để chống SQL injection.
     const [rows] = await pool.query(
-        `
-        SELECT
-            d.document_id,
-            d.title,
-            d.subject_id,
-            d.visibility,
-            d.status,
-            d.review_status
-
-        FROM documents d
-
-        WHERE d.document_id = ?
-
-          -- Không cho hỏi tài liệu đã xóa mềm.
-          AND d.deleted_at IS NULL
-
-          -- Tài liệu phải xử lý xong PDF và embedding.
-          -- Điều kiện này áp dụng cho mọi vai trò.
-          AND d.status = 'READY'
-          AND d.review_status = 'APPROVED'
-
-          AND (
-
-              -- =======================================
-              -- [A] TÀI LIỆU CÔNG KHAI
-              -- =======================================
-
-              (
-                  d.visibility = 'PUBLIC'
-                  AND d.review_status = 'APPROVED'
-              )
-
-              OR
-
-              -- =======================================
-              -- [B] GIẢNG VIÊN PHỤ TRÁCH MÔN HỌC
-              -- =======================================
-
-              (
-                  ? = 'TEACHER'
-
-                  AND EXISTS (
-                      SELECT 1
-                      FROM subject_teachers st
-
-                      WHERE st.subject_id = d.subject_id
-                        AND st.teacher_id = ?
-                  )
-              )
-
-              OR
-
-              -- =======================================
-              -- [C] ADMIN QUẢN LÝ TÀI LIỆU DÙNG CHUNG
-              -- =======================================
-
-              (
-                  ? = 'ADMIN'
-                  AND d.subject_id IS NULL
-              )
-          )
-
-        LIMIT 1
-        `,
-        [
-            documentId,
-            role,
-            userId,
-            role
-        ]
+      `SELECT d.document_id, d.title, d.subject_id, d.visibility,
+              d.status, d.review_status
+       FROM documents d
+       WHERE d.document_id = ?
+         AND d.deleted_at IS NULL
+         AND d.status = 'READY'
+         AND d.review_status = 'APPROVED'
+         AND EXISTS (
+           SELECT 1
+           FROM classes c
+           WHERE c.class_id = ?
+             AND ${membership}
+             AND (
+               (d.visibility = 'PUBLIC'
+                 AND (d.subject_id = c.subject_id OR d.subject_id IS NULL))
+               OR
+               (d.visibility = 'PRIVATE'
+                 AND d.subject_id = c.subject_id
+                 AND (
+                   EXISTS (
+                     SELECT 1 FROM class_materials cm
+                     WHERE cm.class_id = c.class_id AND cm.document_id = d.document_id
+                   )
+                   OR EXISTS (
+                     SELECT 1
+                     FROM class_posts p
+                     INNER JOIN class_post_documents pd ON pd.post_id = p.post_id
+                     WHERE p.class_id = c.class_id AND pd.document_id = d.document_id
+                   )
+                 )
+               )
+             )
+         )
+       LIMIT 1`,
+      [documentId, validClassId, userId]
     );
+    return rows[0] || null;
+  }
 
-    // --------------------------------------------------
-    // [04] XỬ LÝ KẾT QUẢ
-    // --------------------------------------------------
+  // Explicit null is the new public-library scope for STUDENT/TEACHER.
+  // It deliberately does not inherit private access from another class.
+  if (classId === null && role !== "ADMIN") {
+    const [rows] = await pool.query(
+      `SELECT d.document_id, d.title, d.subject_id, d.visibility,
+              d.status, d.review_status
+       FROM documents d
+       WHERE d.document_id = ?
+         AND d.deleted_at IS NULL
+         AND d.status = 'READY'
+         AND d.review_status = 'APPROVED'
+         AND d.visibility = 'PUBLIC'
+       LIMIT 1`,
+      [documentId]
+    );
+    return rows[0] || null;
+  }
 
-    // Không có bản ghi phù hợp có thể nghĩa là:
-    //
-    // - Tài liệu không tồn tại.
-    // - Tài liệu đã bị xóa mềm.
-    // - Tài liệu chưa READY.
-    // - Người dùng không có quyền truy cập.
-    //
-    // Trả null thay vì thông tin chi tiết,
-    // tránh tiết lộ trạng thái tài liệu không được phép xem.
-    if (rows.length === 0) {
-        return null;
-    }
+  // Legacy path retained for old citation links that do not carry a scope.
+  const [rows] = await pool.query(
+    `SELECT d.document_id, d.title, d.subject_id, d.visibility,
+            d.status, d.review_status
+     FROM documents d
+     WHERE d.document_id = ?
+       AND d.deleted_at IS NULL
+       AND d.status = 'READY'
+       AND d.review_status = 'APPROVED'
+       AND (
+         d.visibility = 'PUBLIC'
+         OR (
+           ? = 'STUDENT'
+           AND d.visibility = 'PRIVATE'
+           AND EXISTS (
+             SELECT 1
+             FROM class_enrollments ce
+             INNER JOIN classes c ON c.class_id = ce.class_id AND c.subject_id = d.subject_id
+             WHERE ce.student_id = ?
+               AND (
+                 EXISTS (SELECT 1 FROM class_materials cm WHERE cm.class_id = c.class_id AND cm.document_id = d.document_id)
+                 OR EXISTS (
+                   SELECT 1 FROM class_posts p
+                   INNER JOIN class_post_documents pd ON pd.post_id = p.post_id
+                   WHERE p.class_id = c.class_id AND pd.document_id = d.document_id
+                 )
+               )
+           )
+         )
+         OR (
+           ? = 'TEACHER'
+           AND EXISTS (SELECT 1 FROM subject_teachers st WHERE st.subject_id = d.subject_id AND st.teacher_id = ?)
+         )
+         OR (
+           ? = 'ADMIN'
+           AND (d.subject_id IS NULL OR (d.visibility = 'PRIVATE' AND d.uploaded_role = 'ADMIN' AND d.uploaded_by = ?))
+         )
+       )
+     LIMIT 1`,
+    [documentId, role, userId, role, userId, role, userId]
+  );
 
-    // Người dùng có quyền RAG trên tài liệu.
-    return rows[0];
+  return rows[0] || null;
 };
 
-// ======================================================
-// [C] EXPORT SERVICE
-// ======================================================
-
-// Giữ nguyên tên export để tương thích rag.controller.js.
-module.exports = {
-    checkDocumentRagAccess
-};
+module.exports = { checkDocumentRagAccess };

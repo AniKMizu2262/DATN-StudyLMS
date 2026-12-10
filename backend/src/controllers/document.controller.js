@@ -53,13 +53,59 @@ const checkDocumentPermission = async (document, user, db = pool) => {
     return rows.length > 0;
 };
 
+// Tài liệu PRIVATE chỉ được sinh viên đọc khi đã được chia sẻ
+// vào lớp mà chính sinh viên đó đang tham gia. Việc chia sẻ được
+// ghi nhận qua class_materials hoặc tệp đính kèm class_posts.
+const isStudentClassDocument = async (document, user, db = pool) => {
+    const userId = Number(user?.userId);
+    const documentId = Number(document?.document_id);
+    const subjectId = Number(document?.subject_id);
+
+    if (
+        user?.role !== "STUDENT" ||
+        !Number.isSafeInteger(userId) || userId <= 0 ||
+        !Number.isSafeInteger(documentId) || documentId <= 0 ||
+        !Number.isSafeInteger(subjectId) || subjectId <= 0
+    ) {
+        return false;
+    }
+
+    const [rows] = await db.query(
+        `SELECT 1
+         FROM class_enrollments ce
+         INNER JOIN classes c
+            ON c.class_id = ce.class_id
+           AND c.subject_id = ?
+         WHERE ce.student_id = ?
+           AND (
+             EXISTS (
+               SELECT 1
+               FROM class_materials cm
+               WHERE cm.class_id = c.class_id
+                 AND cm.document_id = ?
+             )
+             OR EXISTS (
+               SELECT 1
+               FROM class_posts p
+               INNER JOIN class_post_documents pd
+                 ON pd.post_id = p.post_id
+               WHERE p.class_id = c.class_id
+                 AND pd.document_id = ?
+             )
+           )
+         LIMIT 1`,
+        [subjectId, userId, documentId, documentId]
+    );
+
+    return rows.length > 0;
+};
+
 // Điều kiện đọc tài liệu:
-// - Tài liệu đã xóa mềm: không được xem.
-// - PUBLIC + READY + APPROVED: được phép đọc.
-// - Các trường hợp khác: phải có quyền quản lý tài liệu.
-//
-// Lưu ý: API truy vấn tài liệu bên dưới cũng lọc deleted_at IS NULL.
-const canReadDocument = async (document, user) => {
+// - PUBLIC + READY + APPROVED: toàn hệ thống được đọc.
+// - PRIVATE + READY + APPROVED: sinh viên phải là thành viên
+//   của ít nhất một lớp đã được chia sẻ tài liệu đó.
+// - Teacher/Admin tiếp tục theo quyền quản lý hiện có.
+const canReadDocument = async (document, user, db = pool) => {
     if (document.deleted_at != null) return false;
 
     if (
@@ -70,7 +116,16 @@ const canReadDocument = async (document, user) => {
         return true;
     }
 
-    return checkDocumentPermission(document, user);
+    if (
+        document.visibility === "PRIVATE" &&
+        document.status === "READY" &&
+        document.review_status === "APPROVED" &&
+        await isStudentClassDocument(document, user, db)
+    ) {
+        return true;
+    }
+
+    return checkDocumentPermission(document, user, db);
 };
 
 // =============================================================
@@ -94,6 +149,7 @@ const getPendingDocuments = async (req, res) => {
                    s.subject_name, d.title, d.file_type, d.file_size,
                    d.document_type, d.source_type, d.status,
                    d.review_status, d.created_at, d.uploaded_role, d.contribution_note,
+                   d.visibility, d.uploaded_by,
                    u.full_name AS uploader_name
             FROM documents d
             LEFT JOIN subjects s ON d.subject_id = s.subject_id
@@ -195,7 +251,8 @@ const approveDocument = async (req, res) => {
         }
 
         const [rows] = await pool.query(
-            `SELECT document_id, subject_id, review_status
+            `SELECT document_id, subject_id, uploaded_by, uploaded_role,
+                    visibility, review_status
              FROM documents
              WHERE document_id = ? AND deleted_at IS NULL`,
             [documentId]
@@ -223,21 +280,45 @@ const approveDocument = async (req, res) => {
             });
         }
 
-        // Phê duyệt không đồng nghĩa với xử lý RAG thành công.
-        // Chỉ tài liệu READY + APPROVED + PUBLIC mới được công khai.
-        //
-        // Kiểm tra PENDING một lần nữa ngay trong UPDATE để hạn chế
-        // trường hợp hai người cùng duyệt hoặc từ chối một tài liệu.
+        // Người kiểm duyệt quyết định phạm vi sau khi xem đóng góp.
+        // PRIVATE chỉ có ý nghĩa với tài liệu gắn môn học để có thể
+        // được giảng viên chia sẻ vào lớp; tài liệu dùng chung phải PUBLIC.
+        const requestedVisibility = req.body?.visibility;
+        if (
+            requestedVisibility !== undefined &&
+            !["PUBLIC", "PRIVATE"].includes(requestedVisibility)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Phạm vi công khai không hợp lệ"
+            });
+        }
+
+        const visibility = requestedVisibility ||
+            (rows[0].uploaded_role === "STUDENT"
+                ? (rows[0].subject_id == null ? "PUBLIC" : "PRIVATE")
+                : rows[0].visibility);
+
+        if (visibility === "PRIVATE" && rows[0].subject_id == null) {
+            return res.status(400).json({
+                success: false,
+                message: "Tài liệu dùng chung phải được công khai toàn hệ thống"
+            });
+        }
+
+        // Phê duyệt và phạm vi truy cập được cập nhật cùng một lần.
+        // Trạng thái RAG vẫn độc lập với quyết định kiểm duyệt.
         const [result] = await pool.query(
             `UPDATE documents
-             SET review_status = 'APPROVED',
+             SET visibility = ?,
+                 review_status = 'APPROVED',
                  reviewed_by = ?,
                  reviewed_at = CURRENT_TIMESTAMP,
                  rejection_reason = NULL
              WHERE document_id = ?
                AND review_status = 'PENDING'
                AND deleted_at IS NULL`,
-            [req.user.userId, documentId]
+            [visibility, req.user.userId, documentId]
         );
 
         if (!result.affectedRows) {
@@ -391,7 +472,7 @@ const uploadDocument = async (req, res) => {
             subject_id,
             class_id,
             contribution_note,
-            visibility = "PUBLIC",
+            visibility: requestedVisibility = "PUBLIC",
             document_type = "OTHER",
             source_type = "SUPPLEMENTARY"
         } = req.body || {};
@@ -430,10 +511,16 @@ const uploadDocument = async (req, res) => {
 
         const role = req.user.role;
         const student = role === "STUDENT";
+        // Sinh viên chỉ gửi đóng góp chờ duyệt; phạm vi cuối cùng
+        // do giảng viên phụ trách hoặc ADMIN quyết định khi duyệt.
+        const visibility = student ? "PRIVATE" : requestedVisibility;
         const deny = async (code, message) => {
             await removeUploadedFile();
             return res.status(code).json({ success: false, message });
         };
+        if (!student && subjectId === null && visibility !== "PUBLIC") {
+            return deny(400, "Tài liệu dùng chung phải được công khai toàn hệ thống");
+        }
         if (!["ADMIN", "TEACHER", "STUDENT"].includes(role)) {
             return deny(403, "Bạn không có quyền upload tài liệu");
         }
@@ -454,7 +541,9 @@ const uploadDocument = async (req, res) => {
                 return deny(400, "Môn học không khớp với lớp");
             }
             subjectId = Number(classes[0].subject_id);
-            if (visibility !== "PUBLIC") return deny(400, "Học liệu đăng lớp phải công khai");
+            if (!["PUBLIC", "PRIVATE"].includes(visibility)) {
+                return deny(400, "Phạm vi chia sẻ tài liệu không hợp lệ");
+            }
             if (role === "TEACHER") {
                 const [assigned] = await pool.query(
                     "SELECT 1 FROM class_teachers WHERE class_id = ? AND teacher_id = ?",
@@ -476,9 +565,10 @@ const uploadDocument = async (req, res) => {
         }
         if (req.file.size > 200 * 1024 * 1024) return deny(400, "PDF tối đa 200 MB");
         if (student) {
-            // Sinh viên không được tự đặt nguồn chính thức hoặc quyền duyệt.
-            if (visibility !== "PUBLIC" || source_type !== "SUPPLEMENTARY") {
-                return deny(400, "Đóng góp phải là tài liệu bổ sung công khai sau khi duyệt");
+            // Sinh viên không được tự quyết định phạm vi công khai.
+            // Máy chủ luôn giữ đóng góp ở PRIVATE trong lúc chờ kiểm duyệt.
+            if (source_type !== "SUPPLEMENTARY") {
+                return deny(400, "Đóng góp của sinh viên phải là học liệu bổ sung");
             }
             if (subjectId !== null) {
                 const [subjects] = await pool.query(
@@ -637,8 +727,8 @@ const getDocumentDetails = async (req, res) => {
             });
         }
 
-        // Không cho đọc tài liệu PRIVATE hoặc chưa được duyệt
-        // nếu người dùng không có quyền quản lý.
+        // PRIVATE chỉ được đọc bởi thành viên của lớp đã chia sẻ;
+        // tài liệu chưa duyệt/chưa READY chỉ người quản lý được xem.
         if (!(await canReadDocument(rows[0], req.user))) {
             return res.status(403).json({
                 success: false,
@@ -899,6 +989,13 @@ const updateDocument = async (req, res) => {
             return res.status(403).json({
                 success: false,
                 message: "Bạn không có quyền cập nhật tài liệu này"
+            });
+        }
+
+        if (changes.visibility === "PRIVATE" && rows[0].subject_id == null) {
+            return res.status(400).json({
+                success: false,
+                message: "Tài liệu dùng chung phải được công khai toàn hệ thống"
             });
         }
 

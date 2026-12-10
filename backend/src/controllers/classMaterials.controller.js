@@ -247,6 +247,7 @@ async function listClassMaterials(req, res) {
          d.document_type,
          d.file_size,
          d.created_at,
+         d.visibility,
 
          u.full_name AS added_by_name
 
@@ -260,7 +261,6 @@ async function listClassMaterials(req, res) {
 
        WHERE cm.class_id = ?
          AND d.deleted_at IS NULL
-         AND d.visibility = 'PUBLIC'
          AND d.review_status = 'APPROVED'
          AND d.status = 'READY'
 
@@ -317,15 +317,22 @@ async function listAvailableMaterials(req, res) {
          d.title,
          d.document_type,
          d.file_size,
-         d.created_at
+         d.created_at,
+         d.visibility
 
        FROM documents d
 
        WHERE d.subject_id = ?
          AND d.deleted_at IS NULL
-         AND d.visibility = 'PUBLIC'
          AND d.review_status = 'APPROVED'
          AND d.status = 'READY'
+         AND (
+           d.visibility = 'PUBLIC'
+           OR (? = 'TEACHER' AND d.visibility = 'PRIVATE')
+           OR (? = 'ADMIN' AND d.visibility = 'PRIVATE'
+               AND d.uploaded_role = 'ADMIN'
+               AND d.uploaded_by = ?)
+         )
 
          AND NOT EXISTS (
            SELECT 1
@@ -341,6 +348,9 @@ async function listAvailableMaterials(req, res) {
        LIMIT 500`,
       [
         access.classroom.subject_id,
+        req.user.role,
+        req.user.role,
+        req.user.userId,
         classId,
       ]
     );
@@ -401,8 +411,8 @@ async function addClassMaterial(req, res) {
 
     checkManager(access);
 
-    // PDF phải thuộc môn học của lớp,
-    // đã duyệt, READY và công khai.
+    // PDF phải thuộc môn học của lớp, đã duyệt và READY.
+    // PRIVATE được phép vì chính thao tác thêm vào lớp là cấp quyền.
     const [docs] = await pool.query(
       `SELECT
          document_id,
@@ -413,21 +423,30 @@ async function addClassMaterial(req, res) {
        WHERE document_id = ?
          AND subject_id = ?
          AND deleted_at IS NULL
-         AND visibility = 'PUBLIC'
          AND review_status = 'APPROVED'
          AND status = 'READY'
+         AND (
+           visibility = 'PUBLIC'
+           OR (? = 'TEACHER' AND visibility = 'PRIVATE')
+           OR (? = 'ADMIN' AND visibility = 'PRIVATE'
+               AND uploaded_role = 'ADMIN'
+               AND uploaded_by = ?)
+         )
 
        LIMIT 1`,
       [
         documentId,
         access.classroom.subject_id,
+        req.user.role,
+        req.user.role,
+        req.user.userId,
       ]
     );
 
     if (!docs.length) {
       fail(
         409,
-        "Tài liệu không thuộc môn này hoặc chưa sẵn sàng công khai"
+        "Tài liệu không thuộc môn này hoặc chưa được duyệt và xử lý xong"
       );
     }
 

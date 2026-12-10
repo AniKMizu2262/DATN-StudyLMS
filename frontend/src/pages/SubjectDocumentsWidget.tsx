@@ -184,8 +184,8 @@ export default function SubjectDocumentsWidget({
                       <span>
                         {document.visibility === "PUBLIC"
                           ? "Công khai"
-                          : document.visibility === "COURSE"
-                            ? "Theo môn học"
+                          : document.visibility === "PRIVATE"
+                            ? "Chỉ chia sẻ trong lớp"
                             : document.visibility}
                       </span>
 

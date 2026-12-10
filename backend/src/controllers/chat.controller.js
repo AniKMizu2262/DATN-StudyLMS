@@ -128,6 +128,7 @@ const listSessions = async (req, res) => {
             `SELECT
                 session_id,
                 subject_id,
+                class_id,
                 title,
                 created_at,
                 updated_at
@@ -184,6 +185,7 @@ const getSessionDetails = async (req, res) => {
             `SELECT
                 session_id,
                 subject_id,
+                class_id,
                 title,
                 created_at,
                 updated_at
@@ -229,9 +231,13 @@ const getSessionDetails = async (req, res) => {
         const allowedDocuments = new Set();
 
         for (const documentId of documentIds) {
+            const sessionClassId = sessions[0].class_id == null
+                ? undefined // phiên cũ chưa gắn lớp: giữ tương thích quyền lịch sử
+                : Number(sessions[0].class_id);
             const document = await checkDocumentRagAccess(
                 Number(documentId),
-                req.user
+                req.user,
+                sessionClassId
             );
 
             if (document) {
