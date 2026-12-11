@@ -73,6 +73,12 @@ router.post(
   uploadDocument
 );
 
+console.log("[UPLOAD ROUTE CHECK]", {
+    verifyToken: typeof verifyToken,
+    allRoles: typeof allRoles,
+    handleDocumentUpload: typeof handleDocumentUpload,
+    uploadDocument: typeof uploadDocument,
+});
 // Danh sách đóng góp cá nhân, không cho client truyền user_id.
 router.get("/my-contributions", verifyToken, authorizeRoles("STUDENT"), async (req, res) => {
   try {

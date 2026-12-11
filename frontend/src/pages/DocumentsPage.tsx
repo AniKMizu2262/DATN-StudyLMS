@@ -571,14 +571,12 @@ export default function DocumentsPage({
     body.append("title", title.trim());
 
     // Frontend COURSE -> Backend PRIVATE.
-    body.append(
-      "visibility",
-      role === "STUDENT"
-        ? "PRIVATE"
-        : visibility === "COURSE"
-          ? "PRIVATE"
-          : "PUBLIC"
-    );
+  // DocumentsPage chỉ phục vụ ADMIN và TEACHER.
+// COURSE ở frontend tương ứng PRIVATE ở backend.
+body.append(
+  "visibility",
+  visibility === "COURSE" ? "PRIVATE" : "PUBLIC"
+);
 
     if (teacher) {
       body.append("subject_id", subjectId);
@@ -1108,12 +1106,7 @@ export default function DocumentsPage({
                 </small>
               </label>
             )}
-            {role === "STUDENT" && (
-              <p className="kd-documents__hint">
-                Giảng viên phụ trách sẽ quyết định tài liệu được công khai toàn hệ thống hay chỉ chia sẻ trong lớp sau khi kiểm duyệt.
-              </p>
-            )}
-
+          
             {/* FILE PICKER */}
 
             <div className="kd-documents__field kd-documents__field--full">
