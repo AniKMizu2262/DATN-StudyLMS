@@ -918,128 +918,119 @@ export default function AccountSettingsPage({
             </p>
           </div>
 
-          {latestRequest?.status === "REJECTED" && (
-            <div className="as-alert as-alert-error">
-              <b>Yêu cầu gần nhất bị từ chối:</b>{" "}
-              {latestRequest.review_note ||
-                "Chưa có lý do."}
-              <div>
-                Bạn có thể chỉnh sửa thông tin và gửi lại.
-              </div>
-            </div>
-          )}
-
           {hasPending ? (
-            <div className="as-alert as-alert-info">
-              Hồ sơ đang chờ ADMIN duyệt.
-              Không thể gửi trùng.
+            <div className="as-verification-state as-verification-state--pending" role="status">
+              <span className="material-symbols-outlined" aria-hidden="true">schedule</span>
+              <div>
+                <strong>Hồ sơ đang được ADMIN xét duyệt</strong>
+                <p>Yêu cầu đã được ghi nhận. Bạn không cần gửi lại trong thời gian chờ kết quả.</p>
+                {latestRequest?.status === "PENDING" && (
+                  <small>Mã hồ sơ: #{latestRequest.request_id} · Gửi lúc: {formatDate(latestRequest.created_at)}</small>
+                )}
+              </div>
             </div>
           ) : (
-            <form
-              className="as-form"
-              onSubmit={(event) =>
-                void submitRequest(event)
-              }
-            >
-              <div className="as-two-columns">
-                <label className="as-field">
-                  Mã giảng viên *
+            <>
+              {latestRequest?.status === "REJECTED" && (
+                <div className="as-verification-state as-verification-state--rejected" role="status">
+                  <span className="material-symbols-outlined" aria-hidden="true">info</span>
+                  <div>
+                    <strong>Yêu cầu trước đó chưa được chấp thuận</strong>
+                    <p>Bạn có thể cập nhật thông tin bên dưới và gửi lại để ADMIN đối chiếu.</p>
+                  </div>
+                </div>
+              )}
 
+              {requestNotice && (
+                <div className="as-alert as-alert-success" role="status">
+                  {requestNotice}
+                </div>
+              )}
+
+              <form
+                className="as-form as-verification-form"
+                onSubmit={(event) => void submitRequest(event)}
+              >
+                <div className="as-verification-form__intro">
+                  <strong>Thông tin xác minh</strong>
+                  <p>Cung cấp thông tin chính xác theo hồ sơ tại trường. Các trường có dấu * là bắt buộc.</p>
+                </div>
+
+                <div className="as-two-columns">
+                  <label className="as-field">
+                    Mã giảng viên <span className="as-required">*</span>
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={50}
+                      autoComplete="off"
+                      placeholder="Ví dụ: GV00123"
+                      value={lecturerCode}
+                      onChange={(event) => setLecturerCode(event.target.value)}
+                    />
+                    <small className="as-field-hint">Mã định danh giảng viên do nhà trường cấp.</small>
+                  </label>
+
+                  <label className="as-field">
+                    Khoa / Bộ môn <span className="as-required">*</span>
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      placeholder="Ví dụ: Khoa Công nghệ thông tin"
+                      value={department}
+                      onChange={(event) => setDepartment(event.target.value)}
+                    />
+                    <small className="as-field-hint">Đơn vị công tác hiện tại của bạn.</small>
+                  </label>
+                </div>
+
+                <label className="as-field">
+                  Email công tác <span className="as-optional">(Không bắt buộc)</span>
                   <input
-                    required
-                    minLength={2}
-                    maxLength={50}
-                    placeholder="Ví dụ: GV00123"
-                    value={lecturerCode}
-                    onChange={(event) =>
-                      setLecturerCode(
-                        event.target.value
-                      )
-                    }
+                    type="email"
+                    maxLength={254}
+                    autoComplete="email"
+                    placeholder="ten@truong.edu.vn"
+                    value={workEmail}
+                    onChange={(event) => setWorkEmail(event.target.value)}
                   />
+                  <small className="as-field-hint">Ưu tiên email do nhà trường cấp để hỗ trợ quá trình đối chiếu.</small>
                 </label>
 
                 <label className="as-field">
-                  Khoa / Bộ môn *
-
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={150}
-                    placeholder="Ví dụ: Khoa CNTT"
-                    value={department}
-                    onChange={(event) =>
-                      setDepartment(
-                        event.target.value
-                      )
-                    }
+                  Thông tin bổ sung <span className="as-optional">(Không bắt buộc)</span>
+                  <textarea
+                    rows={4}
+                    maxLength={500}
+                    placeholder="Ví dụ: đơn vị công tác, thông tin liên hệ hoặc nội dung giúp ADMIN xác minh hồ sơ..."
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
                   />
+                  <small className="as-field-hint">{note.length}/500 ký tự</small>
                 </label>
-              </div>
 
-              <label className="as-field">
-                Email công tác (nếu có)
+                {requestError && (
+                  <div className="as-alert as-alert-error" role="alert">
+                    {requestError}
+                  </div>
+                )}
 
-                <input
-                  type="email"
-                  maxLength={254}
-                  placeholder="giangvien@truong.edu.vn"
-                  value={workEmail}
-                  onChange={(event) =>
-                    setWorkEmail(
-                      event.target.value
-                    )
-                  }
-                />
-              </label>
-
-              <label className="as-field">
-                Ghi chú cho quản trị viên
-
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  placeholder="Thông tin giúp ADMIN đối chiếu"
-                  value={note}
-                  onChange={(event) =>
-                    setNote(
-                      event.target.value
-                    )
-                  }
-                />
-              </label>
-
-              <div className="as-action-row">
-                <button
-                  type="submit"
-                  className="as-button as-button-primary"
-                  disabled={!canRequest}
-                >
-                  {requestBusy
-                    ? "Đang gửi..."
-                    : "Gửi yêu cầu xác minh"}
-                </button>
-              </div>
-            </form>
+                <div className="as-verification-form__footer">
+                  <p>Thông tin được sử dụng để xác minh quyền giảng viên và chỉ hiển thị cho bộ phận quản trị có thẩm quyền.</p>
+                  <button
+                    type="submit"
+                    className="as-button as-button-primary"
+                    disabled={!canRequest}
+                  >
+                    <span className="material-symbols-outlined" aria-hidden="true">verified</span>
+                    {requestBusy ? "Đang gửi hồ sơ..." : "Gửi yêu cầu xác minh"}
+                  </button>
+                </div>
+              </form>
+            </>
           )}
 
-          {requestError && (
-            <div
-              className="as-alert as-alert-error"
-              role="alert"
-            >
-              {requestError}
-            </div>
-          )}
-
-          {requestNotice && (
-            <div
-              className="as-alert as-alert-success"
-              role="status"
-            >
-              {requestNotice}
-            </div>
-          )}
         </section>
       )}
 

@@ -649,6 +649,27 @@ const uploadDocument = async (req, res) => {
             }
 
             if (subjectId !== null) {
+                // Sinh viên chỉ được đóng góp vào môn học thuộc lớp
+                // mà chính tài khoản hiện tại đã tham gia.
+                // Không tin subject_id do client gửi lên.
+                const [enrollments] = await pool.query(
+                    `SELECT 1
+                     FROM class_enrollments ce
+                     INNER JOIN classes c
+                       ON c.class_id = ce.class_id
+                     WHERE ce.student_id = ?
+                       AND c.subject_id = ?
+                     LIMIT 1`,
+                    [req.user.userId, subjectId]
+                );
+
+                if (!enrollments.length) {
+                    return deny(
+                        403,
+                        "Bạn chỉ được đóng góp tài liệu cho môn học thuộc lớp đã tham gia"
+                    );
+                }
+
                 const [subjects] = await pool.query(
                     `SELECT s.subject_id
                      FROM subjects s

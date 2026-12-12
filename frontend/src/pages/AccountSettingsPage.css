@@ -431,3 +431,176 @@
   font-size: 12px;
   line-height: 1.6;
 }
+
+
+/* [09] Form xác minh giảng viên */
+.as-verification-form {
+  width: 100%;
+  max-width: none;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid #ece6f4;
+  border-radius: 13px;
+  background: #fcfbfe;
+}
+
+.as-verification-form__intro {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid #eee8f5;
+}
+
+.as-verification-form__intro strong {
+  color: #40334f;
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.as-verification-form__intro p,
+.as-verification-form__footer p {
+  margin: 0;
+  color: var(--as-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.as-verification-form .as-two-columns {
+  gap: 18px;
+}
+
+.as-verification-form .as-field {
+  gap: 7px;
+  color: #493d58;
+  font-size: 13px;
+}
+
+.as-verification-form .as-field input,
+.as-verification-form .as-field textarea {
+  min-height: 44px;
+  padding: 11px 13px;
+  border-color: #ded6e9;
+  border-radius: 9px;
+  background: #fff;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.as-verification-form .as-field textarea {
+  min-height: 108px;
+}
+
+.as-verification-form .as-field input:focus,
+.as-verification-form .as-field textarea:focus {
+  border-color: #9878c9;
+  box-shadow: 0 0 0 3px rgba(121, 87, 189, .12);
+}
+
+.as-required {
+  color: #b63e4c;
+  font-weight: 800;
+}
+
+.as-optional {
+  color: #898095;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.as-field-hint {
+  color: #898095;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.as-verification-form__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #eee8f5;
+}
+
+.as-verification-form__footer p {
+  max-width: 650px;
+}
+
+.as-verification-form__footer .as-button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding-inline: 17px;
+}
+
+.as-verification-form__footer .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.as-verification-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 15px 17px;
+  margin-bottom: 16px;
+  border: 1px solid;
+  border-radius: 11px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.as-verification-state > .material-symbols-outlined {
+  flex: 0 0 auto;
+  font-size: 22px;
+}
+
+.as-verification-state strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 13px;
+}
+
+.as-verification-state p {
+  margin: 0;
+}
+
+.as-verification-state small {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  opacity: .8;
+}
+
+.as-verification-state--pending {
+  color: #684b91;
+  background: #f6f1fc;
+  border-color: #e6daf5;
+}
+
+.as-verification-state--pending > .material-symbols-outlined {
+  color: #7957bd;
+}
+
+.as-verification-state--rejected {
+  color: #8e4148;
+  background: #fff5f4;
+  border-color: #f1d9d8;
+}
+
+.as-verification-state--rejected > .material-symbols-outlined {
+  color: #b34d56;
+}
+
+@media (max-width: 700px) {
+  .as-verification-form {
+    padding: 15px;
+  }
+
+  .as-verification-form__footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .as-verification-form__footer .as-button {
+    width: 100%;
+  }
+}
