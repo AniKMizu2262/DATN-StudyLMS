@@ -290,7 +290,9 @@ export default function StudentContributionsPanel({
           </div>
 
           <label>
-            Tên tài liệu <span className="kd-contributions__required">*</span>
+            <span className="kd-contributions__label-text">
+              Tên tài liệu <span className="kd-contributions__required">*</span>
+            </span>
             <input
               required
               maxLength={255}
@@ -368,7 +370,9 @@ export default function StudentContributionsPanel({
           </label>
 
           <label>
-            File PDF <span className="kd-contributions__required">*</span>
+            <span className="kd-contributions__label-text">
+              File PDF <span className="kd-contributions__required">*</span>
+            </span>
             <input
               ref={input}
               type="file"
