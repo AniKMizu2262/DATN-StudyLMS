@@ -71,3 +71,15 @@ Desktop.ini
 # ==============================
 *.sqlite
 *.sqlite3
+
+
+# ==============================
+# DEPLOYMENT / RUNTIME CACHE
+# ==============================
+backend/storage/rag-previews/
+
+# ==============================
+# LOCAL ARCHIVES / BACKUPS
+# ==============================
+backend-check.zip
+backend/src/controllers/document.controller.upload-fix.backup.js
