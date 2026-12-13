@@ -12,6 +12,7 @@ import ClassAssignmentsPanel from "./ClassAssignmentsPanel";
 import ClassPostsPanel from "./ClassPostsPanel";
 import { StudentAssignmentsPanel } from "./ClassSubmissionPanels";
 import type { AppPage } from "../components/layout/AppLayout";
+import { apiUrl } from "../services/api";
 
 import "./RoleDashboard.css";
 import "./ClassroomHome.css";
@@ -141,7 +142,7 @@ async function api<T>(
     );
   }
 
-  const response = await fetch(`/api${endpoint}`, {
+  const response = await fetch(apiUrl(endpoint), {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,

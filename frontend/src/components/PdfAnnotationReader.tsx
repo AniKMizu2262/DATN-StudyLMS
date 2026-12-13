@@ -11,7 +11,7 @@ import {
 import type { Viewer } from "@embedpdf/viewer-react";
 import { AnnotationTransfer } from "@embedpdf/react/annotation";
 import { confirmAction } from "./confirmAction";
-
+import { apiUrl } from "../services/api";
 const EmbedPDFViewer = lazy(async () => {
   const module = await import("@embedpdf/viewer-react");
   return { default: module.PDFViewer };
@@ -124,7 +124,7 @@ export default function PdfAnnotationReader({
               );
 
             const response = await fetch(
-              `/api/documents/${documentId}/annotations`,
+              apiUrl(`/documents/${documentId}/annotations`),
               {
                 method: "PUT",
                 headers: {
@@ -219,7 +219,7 @@ export default function PdfAnnotationReader({
     async (viewer: Viewer) => {
       try {
         const response = await fetch(
-          `/api/documents/${documentId}/annotations`,
+          apiUrl(`/documents/${documentId}/annotations`),
           {
             headers: {
               Authorization: `Bearer ${token}`,
@@ -366,7 +366,7 @@ export default function PdfAnnotationReader({
 
       try {
         const response = await fetch(
-          `/api/documents/${documentId}/download`,
+          apiUrl(`/documents/${documentId}/download`),
           {
             headers: {
               Authorization: `Bearer ${token}`,

@@ -1,6 +1,6 @@
 import { confirmAction } from "../components/confirmAction";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { apiRequest } from "../services/api";
+import { apiRequest, apiUrl } from "../services/api";
 import "./ClassAssignmentsPanel.css";
 import { TeacherGradingPanel } from "./ClassSubmissionPanels";
 
@@ -167,7 +167,7 @@ export default function ClassAssignmentsPanel({ token, classId, archived }: Prop
     if (downloading !== null || !item.attachment_name) return;
     setDownloading(item.assignment_id); setError("");
     try {
-      const response = await fetch(`/api${endpoint}/${item.assignment_id}/attachment`, { headers: { Authorization: `Bearer ${token}` } });
+      const response = await fetch(apiUrl(`${endpoint}/${item.assignment_id}/attachment`), { headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) {
         const data = await response.json().catch(() => null);
         throw new Error(data?.message || `Không tải được tệp (HTTP ${response.status}).`);

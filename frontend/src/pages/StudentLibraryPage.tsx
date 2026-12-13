@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { apiRequest } from "../services/api";
+import { apiRequest, apiUrl } from "../services/api";
 import PdfAnnotationReader from "../components/PdfAnnotationReader";
 import StudentContributionsPanel from "./StudentContributionsPanel";
 import DocumentsPage from "./DocumentsPage";
@@ -78,7 +78,7 @@ export default function StudentLibraryPage({token,role,onOpenAssistant,onManageD
 
     try {
       const response = await fetch(
-        `/api/documents/${doc.document_id}/download`,
+        apiUrl(`/documents/${doc.document_id}/download`),
         {
           headers: {
             Authorization: `Bearer ${token}`,

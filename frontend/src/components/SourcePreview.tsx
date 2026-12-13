@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { apiRequest } from "../services/api";
+import { apiRequest, apiUrl } from "../services/api";
 import "./SourcePreview.css";
 
 // ======================================================
@@ -592,7 +592,7 @@ export default function SourcePreview({
     try {
       // API tải PDF được bảo vệ bằng JWT.
       const response = await fetch(
-        `/api/documents/${citation.document_id}/download`,
+        apiUrl(`/documents/${citation.document_id}/download`),
         {
           method: "GET",
           headers: {

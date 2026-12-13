@@ -1,15 +1,51 @@
 
- // ======================================================
- // KDOCUMENT - DỊCH VỤ GỌI API
- // DAY 14 - REACT + EXPRESS
- // ======================================================
+// ======================================================
+// KDOCUMENT - DỊCH VỤ GỌI API
+// REACT + EXPRESS
+//
+// Chức năng:
+// - Quản lý URL backend cho Local và Production.
+// - Gửi request đến backend.
+// - Tự động thiết lập Content-Type.
+// - Hỗ trợ xác thực bằng JWT.
+// - Phân tích JSON và xử lý HTTP Error.
+// ======================================================
 
 type ApiOptions = RequestInit & {
   token?: string;
 };
 
 // ======================================================
-// [01] HÀM GỌI API DÙNG CHUNG
+// [01] CẤU HÌNH URL BACKEND
+// ======================================================
+
+/**
+ * Tạo URL API theo môi trường triển khai.
+ *
+ * Local:
+ *   VITE_API_BASE_URL = ""
+ *   => /api/...
+ *
+ * Production:
+ *   VITE_API_BASE_URL = "https://your-backend-domain"
+ *   => https://your-backend-domain/api/...
+ *
+ * Lưu ý:
+ * - Không thêm /api vào VITE_API_BASE_URL.
+ * - Không để dấu / ở cuối URL là tốt nhất.
+ * - Vite chỉ đọc biến môi trường VITE_ tại thời điểm build.
+ */
+export const apiUrl = (endpoint: string): string => {
+  const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").trim()
+    .replace(/\/+$/, "");
+
+  const path = `/api${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+
+  return `${baseUrl}${path}`;
+};
+
+// ======================================================
+// [02] HÀM GỌI API DÙNG CHUNG
 // ======================================================
 
 export const apiRequest = async <T>(
@@ -19,11 +55,13 @@ export const apiRequest = async <T>(
   const { token, ...requestOptions } = options;
 
   // ----------------------------------------------------
-  // [02] CHUẨN BỊ HEADERS
+  // [03] CHUẨN BỊ HEADERS
   // ----------------------------------------------------
 
   const headers = new Headers(requestOptions.headers);
 
+  // Tự động đặt JSON Content-Type khi body không phải FormData.
+  // FormData cần để trình duyệt tự thiết lập multipart boundary.
   if (
     requestOptions.body != null &&
     !(requestOptions.body instanceof FormData) &&
@@ -33,7 +71,7 @@ export const apiRequest = async <T>(
   }
 
   // ----------------------------------------------------
-  // [03] THÊM JWT NẾU ĐÃ ĐĂNG NHẬP
+  // [04] XÁC THỰC JWT
   // ----------------------------------------------------
 
   if (token) {
@@ -41,30 +79,24 @@ export const apiRequest = async <T>(
   }
 
   // ----------------------------------------------------
-  // [04] GỬI REQUEST ĐẾN BACKEND
+  // [05] GỬI REQUEST ĐẾN BACKEND
   // ----------------------------------------------------
 
-  const response = await fetch(
-    `/api${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`,
-    {
-      ...requestOptions,
-      headers,
-    }
-  );
+  const response = await fetch(apiUrl(endpoint), {
+    ...requestOptions,
+    headers,
+  });
 
   // ----------------------------------------------------
-  // [05] ĐỌC PHẢN HỒI TỪ BACKEND
+  // [06] ĐỌC VÀ PHÂN TÍCH PHẢN HỒI
   // ----------------------------------------------------
 
   const responseText = await response.text();
 
-  // Không khởi tạo null vì sẽ luôn được gán trong try.
   let data: unknown;
 
   try {
-    data = responseText
-      ? JSON.parse(responseText)
-      : null;
+    data = responseText ? JSON.parse(responseText) : null;
   } catch {
     throw new Error(
       `Backend trả về dữ liệu không hợp lệ (HTTP ${response.status})`
@@ -72,7 +104,7 @@ export const apiRequest = async <T>(
   }
 
   // ----------------------------------------------------
-  // [06] XỬ LÝ HTTP ERROR
+  // [07] XỬ LÝ HTTP ERROR
   // ----------------------------------------------------
 
   if (!response.ok) {
@@ -89,7 +121,7 @@ export const apiRequest = async <T>(
   }
 
   // ----------------------------------------------------
-  // [07] TRẢ DỮ LIỆU CHO COMPONENT
+  // [08] TRẢ DỮ LIỆU CHO COMPONENT
   // ----------------------------------------------------
 
   return data as T;

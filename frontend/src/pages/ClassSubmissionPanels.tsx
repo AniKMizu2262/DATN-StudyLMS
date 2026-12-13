@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { apiRequest } from "../services/api";
+import { apiRequest, apiUrl } from "../services/api";
 import "./ClassAssignmentsPanel.css";
 import "./ClassSubmissionPanels.css";
 
@@ -72,7 +72,7 @@ function FileDownload({ name, size, endpoint, token }: { name: string; size: num
     if (busy) return;
     setBusy(true); setError("");
     try {
-      const res = await fetch(`/api${endpoint}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(apiUrl(endpoint), { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.message || `Không tải được tệp (HTTP ${res.status}).`);
